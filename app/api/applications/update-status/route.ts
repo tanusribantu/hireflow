@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminAuth, adminDb } from "../../../../lib/firebaseAdmin";
+import {
+  MAX_REJECTION_REASON_LENGTH,
+  MIN_INTERVIEW_REJECTION_REASON_LENGTH,
+  isInterviewStageStatus,
+  isScreeningStageStatus,
+} from "../../../../lib/constants";
 
 const statuses = new Set([
   "Applied",
@@ -93,7 +99,7 @@ export async function POST(req: NextRequest) {
     const { applicationId, newStatus, rejectionReason } = body as {
       applicationId?: string;
       newStatus?: string;
-      rejectionReason?: string;
+      rejectionReason?: unknown;
     };
 
     if (!applicationId || !newStatus) {
@@ -101,6 +107,9 @@ export async function POST(req: NextRequest) {
     }
     if (!statuses.has(newStatus)) {
       return NextResponse.json({ success: false, error: "Invalid application status" }, { status: 400 });
+    }
+    if (rejectionReason !== undefined && typeof rejectionReason !== "string") {
+      return NextResponse.json({ success: false, error: "rejectionReason must be a string" }, { status: 400 });
     }
 
     const decoded = await adminAuth.verifyIdToken(token);
@@ -116,8 +125,39 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Only the owning recruiter can update this application" }, { status: 403 });
     }
 
-    if (newStatus === "Rejected" && application.status === "Interview Completed" && !rejectionReason?.trim()) {
-      return NextResponse.json({ success: false, error: "Rejection reason is required after interview completion" }, { status: 400 });
+    const trimmedRejectionReason = typeof rejectionReason === "string" ? rejectionReason.trim() : "";
+
+    if (newStatus === "Rejected") {
+      if (trimmedRejectionReason.length > MAX_REJECTION_REASON_LENGTH) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Rejection reason must be at most ${MAX_REJECTION_REASON_LENGTH} characters`,
+          },
+          { status: 400 }
+        );
+      }
+
+      if (isInterviewStageStatus(application.status)) {
+        if (!trimmedRejectionReason) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Rejection reason is required for interview-stage applicants (minimum ${MIN_INTERVIEW_REJECTION_REASON_LENGTH} characters)`,
+            },
+            { status: 400 }
+          );
+        }
+        if (trimmedRejectionReason.length < MIN_INTERVIEW_REJECTION_REASON_LENGTH) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Rejection reason must be at least ${MIN_INTERVIEW_REJECTION_REASON_LENGTH} characters for interview-stage applicants`,
+            },
+            { status: 400 }
+          );
+        }
+      }
     }
 
     const timestamp = new Date().toISOString();
@@ -127,10 +167,10 @@ export async function POST(req: NextRequest) {
     };
 
     if (newStatus === "Rejected") {
-      if (rejectionReason?.trim()) {
-        update.rejectionReason = rejectionReason.trim();
+      if (trimmedRejectionReason) {
+        update.rejectionReason = trimmedRejectionReason;
         update.rejectionReasonSource = "recruiter";
-      } else if (["Applied", "Under Review", "Shortlisted"].includes(application.status || "")) {
+      } else if (isScreeningStageStatus(application.status)) {
         const candidateSnapshot = await adminDb.collection("users").doc(application.candidateId).get();
         const candidate = candidateSnapshot.exists ? candidateSnapshot.data() as any : {};
         const generatedReason = generateSystemRejectionReason(jobSnapshot.data() as any, candidate);
