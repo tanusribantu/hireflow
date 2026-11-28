@@ -16,6 +16,14 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow create, update: if isSignedIn() && request.auth.uid == userId;
       allow delete: if false;
+
+      match /savedJobs/{jobId} {
+        allow read, write, delete: if isSignedIn() && request.auth.uid == userId;
+      }
+
+      match /notifications/{notificationId} {
+        allow read, write, delete: if isSignedIn() && request.auth.uid == userId;
+      }
     }
     // Job postings
     match /jobs/{jobId} {

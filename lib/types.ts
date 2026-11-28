@@ -15,6 +15,9 @@ export interface UserProfile {
   resumeUrl?: string;
   verifiedSkills?: Array<{ skill: string; verifiedAt: string }>;
   companyName?: string;
+  companyEmail?: string;
+  companyVerified?: boolean;
+  notificationsEnabled?: boolean;
 }
 
 export interface JobPosting {
@@ -29,6 +32,9 @@ export interface JobPosting {
   salaryRange: { min: number; max: number };
   status: "open" | "closed";
   createdAt: string;
+  companyVerified?: boolean;
+  applicationDeadline?: string;
+  deadlineHistory?: Array<{ deadline: string; changedAt: string }>;
 }
 
 export type ApplicationStatus =
@@ -47,6 +53,7 @@ export interface ApplicationRecord {
   statusHistory: Array<{ status: string; timestamp: string }>;
   matchScore: "Strong" | "Partial" | "Low";
   rejectionReason?: string;
+  rejectionReasonSource?: "recruiter" | "system";
   appliedAt: string;
   interview?: {
     proposedSlots: string[];
@@ -55,3 +62,29 @@ export interface ApplicationRecord {
     link?: string;
   };
 }
+
+export interface SavedJobRecord {
+  id: string;
+  jobId: string;
+  savedAt: string;
+  status: "saved" | "missed";
+  job?: JobPosting & { id: string };
+}
+
+export type NotificationType = "deadline-reminder" | "deadline-missed" | "application-update" | "system";
+
+export interface NotificationRecord {
+  id: string;
+  userId: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  jobId?: string;
+  read: boolean;
+  readAt?: string | null;
+  createdAt: string;
+  channel?: "in-app" | "email" | "both";
+  emailSent?: boolean;
+}
+
+

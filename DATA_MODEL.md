@@ -23,6 +23,8 @@ users/{userId}
 
   // recruiter-only fields
   companyName: string
+  companyEmail: string
+  companyVerified: boolean
 ```
 
 ## `jobs` collection

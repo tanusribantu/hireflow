@@ -104,8 +104,8 @@ Extracts skills from a candidate's uploaded resume PDF.
 ### `POST /api/company/verify` (Stage 2)
 Verifies a recruiter or company using a company email domain or registration document.
 - Input: `{ companyEmail?, registrationDocumentUrl? }`
-- Logic: validate the company email domain or document, then set `users/{userId}.companyVerified` to `true` when verified
-- Output: `{ verified: boolean }`
+- Logic: reject common personal email domains, store a one-time confirmation token, and set `users/{userId}.companyVerified` to `true` when the confirmation link is opened
+- Output: `{ verified: boolean, message: string, confirmationUrl?: string }`
 
 ### `PATCH /api/jobs/deadline` (Stage 2)
 Creates or changes an application deadline for a recruiter-owned job.
