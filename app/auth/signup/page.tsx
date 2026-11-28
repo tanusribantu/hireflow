@@ -11,6 +11,7 @@ export default function SignUpPage() {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [companyEmail, setCompanyEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<"candidate" | "recruiter">("candidate");
   const [loading, setLoading] = useState(false);
@@ -37,6 +38,7 @@ export default function SignUpPage() {
         role,
         name,
         email,
+        ...(role === "recruiter" ? { companyEmail: companyEmail || email, companyVerified: false } : {}),
         phone: null,
         emailVerified: false,
         phoneVerified: false,
@@ -67,15 +69,19 @@ export default function SignUpPage() {
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-120px)] items-center justify-center py-12">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">Create your account</h1>
-        <p className="mt-2 text-sm text-slate-600">Start your hiring or job search journey in under a minute.</p>
+    <div className="flex min-h-[calc(100vh-120px)] items-center justify-center py-10 sm:py-16">
+      <div className="card w-full max-w-md p-6 sm:p-8">
+        <div className="mb-8">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--blue)]">Start with signal</p>
+          <h1 className="mt-3 font-[var(--font-fraunces)] text-4xl leading-tight tracking-[-0.035em] text-[var(--ink)]">Create your account</h1>
+          <p className="mt-3 text-sm leading-6 text-[var(--ink-soft)]">Start your hiring or job search journey in under a minute.</p>
+        </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700">Full name</label>
+            <label htmlFor="signup-name" className="block text-sm font-semibold text-[var(--ink)]">Full name</label>
             <input
+              id="signup-name"
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -84,8 +90,9 @@ export default function SignUpPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">Email</label>
+            <label htmlFor="signup-email" className="block text-sm font-semibold text-[var(--ink)]">Email</label>
             <input
+              id="signup-email"
               required
               type="email"
               value={email}
@@ -94,9 +101,26 @@ export default function SignUpPage() {
             />
           </div>
 
+          {role === "recruiter" && (
+            <div>
+              <label htmlFor="signup-company-email" className="block text-sm font-semibold text-[var(--ink)]">Company email</label>
+              <input
+                id="signup-company-email"
+                required
+                type="email"
+                value={companyEmail}
+                onChange={(e) => setCompanyEmail(e.target.value)}
+                placeholder="you@company.com"
+                className="input-field"
+              />
+              <p className="mt-1 text-xs leading-5 text-[var(--ink-faint)]">Use a work-domain address. Personal email providers cannot verify a company.</p>
+            </div>
+          )}
+
           <div>
-            <label className="block text-sm font-medium text-slate-700">Password</label>
+            <label htmlFor="signup-password" className="block text-sm font-semibold text-[var(--ink)]">Password</label>
             <input
+              id="signup-password"
               required
               type="password"
               value={password}
@@ -106,36 +130,36 @@ export default function SignUpPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">I am a</label>
+            <label className="block text-sm font-semibold text-[var(--ink)]">I am a</label>
             <div className="mt-2 grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => setRole("candidate")}
-                className={`rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
-                  role === "candidate" ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-200 bg-white text-slate-700"
+                className={`rounded-full border px-4 py-2.5 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#B9C8FF] ${
+                  role === "candidate" ? "border-[var(--blue)] bg-[var(--blue)] text-white shadow-[0_8px_22px_rgba(36,81,245,0.18)]" : "border-[var(--line)] bg-[var(--paper-raised)] text-[var(--ink)] hover:border-[var(--blue)] hover:text-[var(--blue)]"
                 }`}>
                 Candidate
               </button>
               <button
                 type="button"
                 onClick={() => setRole("recruiter")}
-                className={`rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
-                  role === "recruiter" ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-200 bg-white text-slate-700"
+                className={`rounded-full border px-4 py-2.5 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#B9C8FF] ${
+                  role === "recruiter" ? "border-[var(--blue)] bg-[var(--blue)] text-white shadow-[0_8px_22px_rgba(36,81,245,0.18)]" : "border-[var(--line)] bg-[var(--paper-raised)] text-[var(--ink)] hover:border-[var(--blue)] hover:text-[var(--blue)]"
                 }`}>
                 Recruiter
               </button>
             </div>
           </div>
 
-          {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+          {error && <div className="rounded-xl border border-[#F2C7C7] bg-[#FFF2F2] px-3 py-2 text-sm text-[#A33A3A]">{error}</div>}
 
           <button type="submit" disabled={loading} className="btn-primary w-full">
             {loading ? "Creating account…" : "Create account"}
           </button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-slate-600">
-          Already have an account? <Link href="/auth/signin" className="font-semibold text-indigo-600">Sign in</Link>
+        <p className="mt-6 text-center text-sm text-[var(--ink-soft)]">
+          Already have an account? <Link href="/auth/signin" className="font-semibold text-[var(--blue)] hover:text-[var(--blue-deep)]">Sign in</Link>
         </p>
       </div>
     </div>

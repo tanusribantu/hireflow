@@ -6,8 +6,96 @@ import { onAuthStateChanged } from "firebase/auth";
 import { useEffect, useState } from "react";
 import { auth } from "../../../../lib/firebase";
 import { LoadingCardList } from "../../../components/LoadingSkeleton";
+import { Badge, Card } from "../../../components/ui";
 
-export default function ApplicantsPage() {
+function statusBadgeVariant(status: string): "status-new" | "status-screening" | "status-interview" | "status-offer" | "status-rejected" {
+  if (status === "Rejected") return "status-rejected";
+  if (status === "Offer") return "status-offer";
+  if (status === "Interview Scheduled" || status === "Interview Completed") return "status-interview";
+  if (status === "Under Review" || status === "Shortlisted") return "status-screening";
+  return "status-new";
+}
+
+function matchBadgeVariant(matchScore: string | null): "match-strong" | "match-partial" | "match-low" {
+  if (matchScore === "Strong") return "match-strong";
+  if (matchScore === "Partial") return "match-partial";
+  return "match-low";
+}
+
+function normalizeSkillName(skill: string) {
+  return skill.trim().toLowerCase();
+}
+
+function chooseHigherEvidenceTier(current: string | undefined, incoming: string) {
+  const weights: Record<string, number> = {
+    "self-reported": 1,
+    "project-backed": 2,
+    "quiz-verified": 3,
+  };
+  const currentWeight = current ? weights[current] ?? 0 : 0;
+  const incomingWeight = weights[incoming] ?? 0;
+  return incomingWeight > currentWeight ? incoming : current ?? incoming;
+}
+
+function buildCandidateSkillEvidence(candidate: any) {
+  const evidenceMap: Record<string, string> = {};
+  for (const skill of Array.isArray(candidate?.skills) ? candidate.skills : []) {
+    if (typeof skill !== "string") continue;
+    const normalized = normalizeSkillName(skill);
+    evidenceMap[normalized] = chooseHigherEvidenceTier(evidenceMap[normalized], "self-reported");
+  }
+  for (const project of Array.isArray(candidate?.projects) ? candidate.projects : []) {
+    if (!project || !Array.isArray(project.demonstratesSkills)) continue;
+    for (const skill of project.demonstratesSkills) {
+      if (typeof skill !== "string") continue;
+      const normalized = normalizeSkillName(skill);
+      evidenceMap[normalized] = chooseHigherEvidenceTier(evidenceMap[normalized], "project-backed");
+    }
+  }
+  for (const entry of Array.isArray(candidate?.verifiedSkills) ? candidate.verifiedSkills : []) {
+    const skillName = typeof entry === "string" ? entry : entry?.skill;
+    if (typeof skillName !== "string") continue;
+    const normalized = normalizeSkillName(skillName);
+    evidenceMap[normalized] = chooseHigherEvidenceTier(evidenceMap[normalized], "quiz-verified");
+  }
+  return evidenceMap;
+}
+
+function calculateWeightedMatch(candidate: any, job: any) {
+  const evidenceMap = buildCandidateSkillEvidence(candidate);
+  const requiredSkills = Array.isArray(job?.requiredSkills) ? job.requiredSkills : [];
+
+  if (!requiredSkills.length) {
+    return { matchScore: null };
+  }
+
+  let weightedTotal = 0;
+  let maxPossible = 0;
+
+  for (const requiredSkill of requiredSkills) {
+    const skillName = typeof requiredSkill === "string" ? requiredSkill : requiredSkill?.skill;
+    if (typeof skillName !== "string") continue;
+    const normalized = normalizeSkillName(skillName);
+    const importance = typeof requiredSkill === "string" ? "nice-to-have" : requiredSkill?.importance === "must-have" ? "must-have" : "nice-to-have";
+    const importanceWeight = importance === "must-have" ? 3 : 1;
+    maxPossible += 3 * importanceWeight;
+
+    const evidenceTier = evidenceMap[normalized];
+    if (!evidenceTier) continue;
+
+    const evidenceWeight = evidenceTier === "quiz-verified" ? 3 : evidenceTier === "project-backed" ? 2 : 1;
+    weightedTotal += evidenceWeight * importanceWeight;
+  }
+
+  if (maxPossible === 0) return { matchScore: null };
+
+  const percentage = (weightedTotal / maxPossible) * 100;
+  const matchScore = percentage > 70 ? "Strong" : percentage >= 40 ? "Partial" : "Low";
+
+  return { matchScore };
+}
+
+export default function JobApplicantsPage() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
   const [job, setJob] = useState<any>(null);
@@ -30,7 +118,11 @@ export default function ApplicantsPage() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Unable to load applicants");
         setJob(data.job);
-        setApplications(data.applications || []);
+        const mappedApplications = (data.applications || []).map((app: any) => ({
+          ...app,
+          ...(app.candidate && data.job ? calculateWeightedMatch(app.candidate, data.job) : { matchScore: null }),
+        }));
+        setApplications(mappedApplications);
       } catch (loadError: any) {
         console.error("Failed to load applicants:", loadError);
         setError(loadError.message || "Unable to load applicants");
@@ -44,33 +136,156 @@ export default function ApplicantsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-medium uppercase tracking-[0.18em] text-indigo-600">Recruiter</p>
-          <h1 className="mt-1 text-3xl font-bold text-slate-900">Applicants</h1>
-          <p className="mt-1 text-slate-600">{job?.title || "Job applicants"}</p>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--blue)]">Recruiter workspace</p>
+          <h1 className="mt-2 font-[var(--font-fraunces)] text-3xl sm:text-4xl leading-tight tracking-[-0.035em] text-[var(--ink)]">
+            Job applicants
+          </h1>
+          <p className="mt-1 text-sm text-[var(--ink-soft)]">
+            {job?.title ? `Reviewing candidates for ${job.title}` : "Reviewing applicants"}
+          </p>
         </div>
-        <Link href="/jobs" className="btn-secondary">Back to jobs</Link>
+        <div className="flex items-center gap-2">
+          <Link href={`/applicants?jobId=${params.id}`} className="btn-secondary">
+            ← Pipeline view
+          </Link>
+          <Link href="/my-listings" className="btn-secondary">
+            My listings
+          </Link>
+        </div>
       </div>
 
-      {loading ? <LoadingCardList count={3} /> : error ? (
-        <div className="card text-center"><p className="text-red-600">{error}</p></div>
+      {job && (
+        <Card className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-xl font-bold text-[var(--ink)]">{job.title}</h2>
+              <Badge variant="status-new">{job.status || "open"}</Badge>
+              <span className="text-xs text-[var(--ink-faint)]">
+                {applications.length} {applications.length === 1 ? "applicant" : "applicants"}
+              </span>
+            </div>
+            <p className="text-xs text-[var(--ink-soft)]">
+              {job.location} {job.employmentType ? `• ${job.employmentType}` : ""}
+            </p>
+            {Array.isArray(job.requiredSkills) && job.requiredSkills.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="text-[11px] font-semibold text-[var(--ink-faint)]">Skills:</span>
+                {job.requiredSkills.map((item: any) => {
+                  const skillName = typeof item === "string" ? item : item.skill;
+                  return (
+                    <span
+                      key={skillName}
+                      className="rounded-md border border-[var(--line)] bg-[var(--paper)] px-2 py-0.5 text-[11px] text-[var(--ink-soft)]"
+                    >
+                      {skillName}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <Link href={`/jobs/${job.id}`} className="btn-ghost self-start sm:self-auto text-xs">
+            View public post ↗
+          </Link>
+        </Card>
+      )}
+
+      {loading ? (
+        <LoadingCardList count={3} />
+      ) : error ? (
+        <Card className="text-center">
+          <p className="font-semibold text-[#A33A3A]">{error}</p>
+        </Card>
       ) : applications.length === 0 ? (
-        <div className="card text-center"><p className="text-slate-600">No applications yet.</p></div>
+        <Card className="py-12 text-center">
+          <h2 className="text-xl font-semibold text-[var(--ink)]">No applications yet</h2>
+          <p className="mt-2 text-sm text-[var(--ink-soft)]">
+            Candidates who apply to this role will appear here with their match score and profile details.
+          </p>
+          <div className="mt-6 flex justify-center gap-3">
+            <Link href={`/applicants?jobId=${params.id}`} className="btn-secondary">
+              Open pipeline Kanban
+            </Link>
+            <Link href={`/jobs/${params.id}`} className="btn-primary">
+              View public listing
+            </Link>
+          </div>
+        </Card>
       ) : (
         <div className="space-y-4">
-          {applications.map((application) => (
-            <Link key={application.id} href={`/applications/${application.id}`} className="card block hover:shadow-lg">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-sm text-slate-500">Candidate</p>
-                  <h2 className="mt-1 font-semibold text-slate-900">{application.candidateId}</h2>
+          {applications.map((application) => {
+            const candidateName = application.candidate?.name || "Candidate";
+            const candidateEmail = application.candidate?.email || "";
+            const status = application.status || "Applied";
+
+            return (
+              <Card
+                key={application.id}
+                className="transition hover:-translate-y-0.5 hover:border-[var(--blue)]/40 hover:shadow-[0_12px_32px_rgba(20,24,43,0.08)]"
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h3 className="text-lg font-bold text-[var(--ink)]">{candidateName}</h3>
+                      <Badge variant={statusBadgeVariant(status)}>{status}</Badge>
+                      {application.matchScore ? (
+                        <Badge variant={matchBadgeVariant(application.matchScore)}>
+                          {application.matchScore} match
+                        </Badge>
+                      ) : (
+                        <Badge variant="match-low">No ATS score</Badge>
+                      )}
+                    </div>
+
+                    {candidateEmail && (
+                      <p className="text-xs text-[var(--ink-faint)]">{candidateEmail}</p>
+                    )}
+
+                    {Array.isArray(application.candidate?.skills) && application.candidate.skills.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {application.candidate.skills.slice(0, 5).map((skill: string) => (
+                          <span
+                            key={skill}
+                            className="rounded-md border border-[var(--line)] bg-[var(--paper)] px-2 py-0.5 text-[11px] text-[var(--ink-soft)]"
+                          >
+                            {skill}
+                          </span>
+                        ))}
+                        {application.candidate.skills.length > 5 && (
+                          <span className="self-center text-[10px] text-[var(--ink-faint)]">
+                            +{application.candidate.skills.length - 5} more
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col items-start gap-2 sm:items-end">
+                    <p className="text-xs text-[var(--ink-faint)]">
+                      Applied {new Date(application.appliedAt || Date.now()).toLocaleDateString()}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      {application.candidate?.resumeUrl && (
+                        <a
+                          href={application.candidate.resumeUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="btn-ghost text-xs"
+                        >
+                          Resume ↗
+                        </a>
+                      )}
+                      <Link href={`/applications/${application.id}`} className="btn-primary text-xs">
+                        Review application →
+                      </Link>
+                    </div>
+                  </div>
                 </div>
-                <span className="rounded-full bg-indigo-50 px-3 py-1 text-sm font-medium text-indigo-700">{application.status || "Applied"}</span>
-              </div>
-              <p className="mt-4 text-sm text-slate-600">Applied {new Date(application.appliedAt || Date.now()).toLocaleDateString()}</p>
-            </Link>
-          ))}
+              </Card>
+            );
+          })}
         </div>
       )}
     </div>

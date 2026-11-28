@@ -4,16 +4,37 @@
 
 :root {
   color-scheme: light;
+  --paper: #F6F7FB;
+  --paper-raised: #FFFFFF;
+  --ink: #14182B;
+  --ink-soft: #4A5068;
+  --ink-faint: #8A8FA3;
+  --blue: #2451F5;
+  --blue-deep: #1638B0;
+  --gold: #E8A33D;
+  --line: #E2E4EE;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #14182B;
+    --paper-raised: #1B2036;
+    --ink: #F2F3F8;
+    --ink-soft: #B7BBD0;
+    --ink-faint: #6E7390;
+    --line: #2A2F48;
+  }
 }
 
 html {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
   margin: 0;
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
-  color: #0f172a;
+  background: var(--paper);
+  color: var(--ink);
 }
 
 * {
@@ -22,18 +43,50 @@ body {
 
 @layer components {
   .btn-primary {
-    @apply inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex items-center justify-center rounded-full bg-[var(--blue)] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_22px_rgba(36,81,245,0.18)] transition hover:bg-[var(--blue-deep)] focus:outline-none focus:ring-2 focus:ring-[#B9C8FF] disabled:cursor-not-allowed disabled:opacity-60;
   }
 
+  .btn-ghost,
   .btn-secondary {
-    @apply inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex items-center justify-center rounded-full border border-[var(--line)] bg-[var(--paper-raised)] px-5 py-2.5 text-sm font-semibold text-[var(--ink)] transition hover:border-[var(--blue)] hover:text-[var(--blue)] focus:outline-none focus:ring-2 focus:ring-[#B9C8FF] disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .card {
-    @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-sm;
+    @apply rounded-2xl border border-[var(--line)] bg-[var(--paper-raised)] p-5 shadow-[0_12px_35px_rgba(20,24,43,0.05)];
   }
 
   .input-field {
-    @apply mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100;
+    @apply mt-1 block w-full rounded-xl border border-[var(--line)] bg-[var(--paper-raised)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-faint)] transition focus:border-[var(--blue)] focus:outline-none focus:ring-2 focus:ring-[#D6DEFF];
+  }
+
+  .badge {
+    @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold;
+  }
+
+  .badge-match-strong,
+  .badge-status-offer {
+    @apply bg-[#E7F4EB] text-[#438158];
+  }
+
+  .badge-match-partial,
+  .badge-status-interview {
+    @apply bg-[#FFF0D9] text-[#9B641D];
+  }
+
+  .badge-match-low,
+  .badge-status-rejected {
+    @apply bg-[#EEF0F6] text-[var(--ink-soft)];
+  }
+
+  .badge-status-new {
+    @apply bg-[#EAF0FF] text-[var(--blue)];
+  }
+
+  .badge-status-screening {
+    @apply bg-[#E8E4F8] text-[#62508F];
+  }
+
+  .badge-verified-company {
+    @apply bg-[#FFF0D9] text-[#9B641D];
   }
 }

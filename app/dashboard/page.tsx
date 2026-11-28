@@ -35,40 +35,49 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="card">
-        <p className="text-sm font-medium uppercase tracking-[0.18em] text-indigo-600">{isRecruiter ? "Recruiter" : "Candidate"}</p>
-        <h1 className="mt-2 text-3xl font-bold text-slate-900">Welcome back, {profile?.name || "there"}</h1>
-        <p className="mt-2 text-slate-600">{isRecruiter ? "Manage openings and move candidates through the pipeline." : "Keep exploring roles and tracking the status of each application."}</p>
+      <div className="card overflow-hidden p-6 sm:p-8">
+        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--blue)]">{isRecruiter ? "Recruiter workspace" : "Candidate workspace"}</p>
+            <h1 className="mt-3 font-[var(--font-fraunces)] text-4xl leading-tight tracking-[-0.035em] text-[var(--ink)]">Welcome back, {profile?.name || "there"}</h1>
+            <p className="mt-3 max-w-2xl leading-7 text-[var(--ink-soft)]">{isRecruiter ? "Manage openings and move candidates through the pipeline." : "Keep exploring roles and tracking the status of each application."}</p>
+          </div>
+          <span className="badge badge-verified-company self-start sm:self-auto">{isRecruiter ? "Hiring view" : "Candidate view"}</span>
+        </div>
       </div>
 
       {isRecruiter ? (
         <div className="grid gap-4 md:grid-cols-3">
-          <Link href="/jobs/new" className="card block transition hover:-translate-y-0.5 hover:shadow-lg">
-            <p className="text-sm uppercase tracking-[0.14em] text-slate-500">Create</p>
-            <h2 className="mt-2 text-xl font-semibold text-slate-900">Post a job</h2>
+          <Link href="/jobs/new" className="card group block transition hover:-translate-y-0.5 hover:border-[var(--blue)] hover:shadow-[0_18px_40px_rgba(36,81,245,0.12)]">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--gold)]">Create</p>
+            <h2 className="mt-3 text-xl font-semibold text-[var(--ink)] group-hover:text-[var(--blue)]">Post a job</h2>
           </Link>
-          <Link href="/my-listings" className="card block transition hover:-translate-y-0.5 hover:shadow-lg">
-            <p className="text-sm uppercase tracking-[0.14em] text-slate-500">Review</p>
-            <h2 className="mt-2 text-xl font-semibold text-slate-900">My listings</h2>
+          <Link href="/my-listings" className="card group block transition hover:-translate-y-0.5 hover:border-[var(--blue)] hover:shadow-[0_18px_40px_rgba(36,81,245,0.12)]">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--blue)]">Review</p>
+            <h2 className="mt-3 text-xl font-semibold text-[var(--ink)] group-hover:text-[var(--blue)]">My listings</h2>
           </Link>
-          <Link href="/applicants" className="card block transition hover:-translate-y-0.5 hover:shadow-lg">
-            <p className="text-sm uppercase tracking-[0.14em] text-slate-500">Track</p>
-            <h2 className="mt-2 text-xl font-semibold text-slate-900">Applicants</h2>
+          <Link href="/applicants" className="card group block transition hover:-translate-y-0.5 hover:border-[var(--blue)] hover:shadow-[0_18px_40px_rgba(36,81,245,0.12)]">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--blue)]">Track</p>
+            <h2 className="mt-3 text-xl font-semibold text-[var(--ink)] group-hover:text-[var(--blue)]">Applicants</h2>
           </Link>
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-3">
-          <Link href="/jobs" className="card block transition hover:-translate-y-0.5 hover:shadow-lg">
-            <p className="text-sm uppercase tracking-[0.14em] text-slate-500">Explore</p>
-            <h2 className="mt-2 text-xl font-semibold text-slate-900">Browse jobs</h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Link href="/jobs" className="card group block transition hover:-translate-y-0.5 hover:border-[var(--blue)] hover:shadow-[0_18px_40px_rgba(36,81,245,0.12)]">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--blue)]">Explore</p>
+            <h2 className="mt-3 text-xl font-semibold text-[var(--ink)] group-hover:text-[var(--blue)]">Browse jobs</h2>
           </Link>
-          <Link href="/applications" className="card block transition hover:-translate-y-0.5 hover:shadow-lg">
-            <p className="text-sm uppercase tracking-[0.14em] text-slate-500">Track</p>
-            <h2 className="mt-2 text-xl font-semibold text-slate-900">My applications</h2>
+          <Link href="/saved-jobs" className="card group block transition hover:-translate-y-0.5 hover:border-[var(--blue)] hover:shadow-[0_18px_40px_rgba(36,81,245,0.12)]">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--gold)]">Saved</p>
+            <h2 className="mt-3 text-xl font-semibold text-[var(--ink)] group-hover:text-[var(--blue)]">Bucket list</h2>
           </Link>
-          <Link href="/profile" className="card block transition hover:-translate-y-0.5 hover:shadow-lg">
-            <p className="text-sm uppercase tracking-[0.14em] text-slate-500">Complete</p>
-            <h2 className="mt-2 text-xl font-semibold text-slate-900">Profile</h2>
+          <Link href="/applications" className="card group block transition hover:-translate-y-0.5 hover:border-[var(--blue)] hover:shadow-[0_18px_40px_rgba(36,81,245,0.12)]">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--blue)]">Track</p>
+            <h2 className="mt-3 text-xl font-semibold text-[var(--ink)] group-hover:text-[var(--blue)]">My applications</h2>
+          </Link>
+          <Link href="/profile" className="card group block transition hover:-translate-y-0.5 hover:border-[var(--blue)] hover:shadow-[0_18px_40px_rgba(36,81,245,0.12)]">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--blue)]">Complete</p>
+            <h2 className="mt-3 text-xl font-semibold text-[var(--ink)] group-hover:text-[var(--blue)]">Profile</h2>
           </Link>
         </div>
       )}

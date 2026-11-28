@@ -14,6 +14,9 @@ export default function ProfilePage() {
   const [profile, setProfile] = useState<any>({});
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [scanningResume, setScanningResume] = useState(false);
+  const [resumeSkills, setResumeSkills] = useState<string[]>([]);
+  const [selectedResumeSkills, setSelectedResumeSkills] = useState<string[]>([]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
@@ -46,6 +49,7 @@ export default function ProfilePage() {
         skills: profile.skills || [],
         experience: profile.experience || [],
         education: profile.education || [],
+        notificationsEnabled: profile.notificationsEnabled !== false,
       };
 
       await setDoc(doc(db, "users", user.uid), data, { merge: true });
@@ -57,14 +61,51 @@ export default function ProfilePage() {
     }
   }
 
+  async function handleResumeScan() {
+    setScanningResume(true);
+    setMessage(null);
+    try {
+      const user = auth.currentUser;
+      if (!user || !profile.resumeUrl) throw new Error("Upload and save a PDF resume before scanning it.");
+      const token = await user.getIdToken();
+      const response = await fetch("/api/resume/analyze", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ resumeUrl: profile.resumeUrl }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Resume scan failed");
+      setResumeSkills(data.skills || []);
+      setSelectedResumeSkills(data.skills || []);
+      if (!(data.skills || []).length) setMessage("No skills from the known skills list were found.");
+    } catch (error: any) {
+      setMessage(error.message || "Resume scan failed");
+    } finally {
+      setScanningResume(false);
+    }
+  }
+
+  async function addSelectedResumeSkills() {
+    try {
+      const user = auth.currentUser;
+      if (!user) throw new Error("Not authenticated");
+      const skills = Array.from(new Set([...(profile.skills || []), ...selectedResumeSkills]));
+      await setDoc(doc(db, "users", user.uid), { skills }, { merge: true });
+      setProfile((current: any) => ({ ...current, skills }));
+      setMessage("Selected resume skills added to your profile.");
+    } catch (error: any) {
+      setMessage(error.message || "Could not update profile skills");
+    }
+  }
+
   if (loading) {
     return (
       <div className="card max-w-3xl">
         <div className="animate-pulse space-y-4">
-          <div className="h-6 w-28 rounded bg-slate-200" />
-          <div className="h-10 w-full rounded bg-slate-200" />
-          <div className="h-10 w-full rounded bg-slate-200" />
-          <div className="h-20 w-full rounded bg-slate-200" />
+          <div className="h-6 w-28 rounded bg-[var(--line)]" />
+          <div className="h-10 w-full rounded bg-[var(--line)]" />
+          <div className="h-10 w-full rounded bg-[var(--line)]" />
+          <div className="h-20 w-full rounded bg-[var(--line)]" />
         </div>
       </div>
     );
@@ -75,8 +116,8 @@ export default function ProfilePage() {
       <div className="card">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-sm font-medium uppercase tracking-[0.18em] text-indigo-600">Candidate</p>
-            <h1 className="mt-1 text-3xl font-bold text-slate-900">Profile</h1>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--blue)]">Candidate workspace</p>
+            <h1 className="mt-3 font-[var(--font-fraunces)] text-4xl leading-tight tracking-[-0.035em] text-[var(--ink)]">Profile</h1>
           </div>
           <button onClick={() => router.push("/jobs")} className="btn-secondary">
             Browse jobs
@@ -85,8 +126,9 @@ export default function ProfilePage() {
 
         <form onSubmit={handleSave} className="mt-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700">Display name</label>
+            <label htmlFor="profile-name" className="block text-sm font-semibold text-[var(--ink)]">Display name</label>
             <input
+              id="profile-name"
               value={profile.name || ""}
               onChange={(e) => setProfile({ ...profile, name: e.target.value })}
               className="input-field"
@@ -94,17 +136,18 @@ export default function ProfilePage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">Skills (comma separated)</label>
+            <label htmlFor="profile-skills" className="block text-sm font-semibold text-[var(--ink)]">Skills (comma separated)</label>
             <input
+              id="profile-skills"
               value={(profile.skills || []).join(", ")}
               onChange={(e) => setProfile({ ...profile, skills: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
               className="input-field"
             />
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+          <div className="rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-4 sm:p-5">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold text-slate-900">Projects</h2>
+              <h2 className="text-lg font-semibold text-[var(--ink)]">Projects</h2>
               <button type="button" onClick={() => setProfile((current: any) => ({ ...current, projects: [...(current.projects || []), { title: "", description: "", demonstratesSkills: [] }] }))} className="btn-secondary text-sm">
                 Add project
               </button>
@@ -112,11 +155,12 @@ export default function ProfilePage() {
 
             <div className="mt-4 space-y-4">
               {(profile.projects || []).map((project: any, index: number) => (
-                <div key={`${project.title || "project"}-${index}`} className="rounded-xl border border-slate-200 bg-white p-4">
+                <div key={`${project.title || "project"}-${index}`} className="rounded-xl border border-[var(--line)] bg-[var(--paper-raised)] p-4">
                   <div className="grid gap-3 md:grid-cols-2">
                     <div className="md:col-span-2">
-                      <label className="block text-sm font-medium text-slate-700">Project title</label>
+                      <label htmlFor={`project-title-${index}`} className="block text-sm font-semibold text-[var(--ink)]">Project title</label>
                       <input
+                        id={`project-title-${index}`}
                         value={project.title || ""}
                         onChange={(e) => setProfile((current: any) => ({
                           ...current,
@@ -128,8 +172,9 @@ export default function ProfilePage() {
                     </div>
 
                     <div className="md:col-span-2">
-                      <label className="block text-sm font-medium text-slate-700">Description</label>
+                      <label htmlFor={`project-description-${index}`} className="block text-sm font-semibold text-[var(--ink)]">Description</label>
                       <textarea
+                        id={`project-description-${index}`}
                         rows={2}
                         value={project.description || ""}
                         onChange={(e) => setProfile((current: any) => ({
@@ -143,14 +188,14 @@ export default function ProfilePage() {
                   </div>
 
                   <div className="mt-3">
-                    <p className="text-sm font-medium text-slate-700">Skills this project demonstrates</p>
+                    <p className="text-sm font-semibold text-[var(--ink)]">Skills this project demonstrates</p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       {(profile.skills || []).length === 0 ? (
-                        <p className="text-xs text-slate-500">Add some skills above before tagging a project.</p>
+                        <p className="text-xs text-[var(--ink-faint)]">Add some skills above before tagging a project.</p>
                       ) : (profile.skills || []).map((skill: string) => {
                         const checked = (project.demonstratesSkills || []).includes(skill);
                         return (
-                          <label key={`${skill}-${index}`} className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700">
+                          <label key={`${skill}-${index}`} className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--paper-raised)] px-2.5 py-1.5 text-xs text-[var(--ink-soft)]">
                             <input
                               type="checkbox"
                               checked={checked}
@@ -167,7 +212,7 @@ export default function ProfilePage() {
                                   };
                                 }),
                               }))}
-                              className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                              className="h-3.5 w-3.5 rounded border-[var(--line)] text-[var(--blue)] focus:ring-[#B9C8FF]"
                             />
                             {skill}
                           </label>
@@ -177,7 +222,7 @@ export default function ProfilePage() {
                   </div>
 
                   <div className="mt-4 flex justify-end">
-                    <button type="button" onClick={() => setProfile((current: any) => ({ ...current, projects: (current.projects || []).filter((_: any, itemIndex: number) => itemIndex !== index) }))} className="text-sm font-medium text-red-600 hover:text-red-700">
+                    <button type="button" onClick={() => setProfile((current: any) => ({ ...current, projects: (current.projects || []).filter((_: any, itemIndex: number) => itemIndex !== index) }))} className="text-sm font-semibold text-[#A33A3A] hover:text-[#7F2929]">
                       Remove project
                     </button>
                   </div>
@@ -185,14 +230,15 @@ export default function ProfilePage() {
               ))}
 
               {!(profile.projects || []).length && (
-                <p className="text-sm text-slate-500">No projects yet. Add one to show project-backed skill evidence.</p>
+                <p className="text-sm text-[var(--ink-faint)]">No projects yet. Add one to show project-backed skill evidence.</p>
               )}
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">Experience (JSON array or leave blank)</label>
+            <label htmlFor="profile-experience" className="block text-sm font-semibold text-[var(--ink)]">Experience (JSON array or leave blank)</label>
             <textarea
+              id="profile-experience"
               rows={3}
               value={profile.experience ? JSON.stringify(profile.experience, null, 2) : ""}
               onChange={(e) => {
@@ -207,8 +253,9 @@ export default function ProfilePage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">Education (JSON array or leave blank)</label>
+            <label htmlFor="profile-education" className="block text-sm font-semibold text-[var(--ink)]">Education (JSON array or leave blank)</label>
             <textarea
+              id="profile-education"
               rows={2}
               value={profile.education ? JSON.stringify(profile.education, null, 2) : ""}
               onChange={(e) => {
@@ -223,21 +270,77 @@ export default function ProfilePage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">Resume (PDF/DOC)</label>
+            <label htmlFor="profile-resume" className="block text-sm font-semibold text-[var(--ink)]">Resume (PDF/DOC)</label>
             <input
+              id="profile-resume"
               type="file"
               accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               onChange={(e) => setResumeFile(e.target.files ? e.target.files[0] : null)}
-              className="mt-1 block w-full text-sm text-slate-600"
+              className="mt-1 block w-full rounded-xl border border-dashed border-[var(--line)] bg-[var(--paper)] px-3 py-3 text-sm text-[var(--ink-soft)] file:mr-3 file:rounded-full file:border-0 file:bg-[var(--blue)] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-[var(--blue-deep)]"
             />
             {profile.resumeUrl && (
-              <p className="mt-2 text-sm text-slate-600">
-                Current resume: <a href={profile.resumeUrl} target="_blank" className="font-medium text-indigo-600">View</a>
+              <p className="mt-2 text-sm text-[var(--ink-soft)]">
+                Current resume: <a href={profile.resumeUrl} target="_blank" className="font-semibold text-[var(--blue)] hover:text-[var(--blue-deep)]">View</a>
               </p>
+            )}
+            {profile.resumeUrl && (
+              <div className="mt-4 rounded-2xl border border-[#D6DEFF] bg-[#F4F7FF] p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-semibold text-[var(--ink)]">Resume skill scan</h2>
+                    <p className="mt-1 text-sm text-[var(--ink-soft)]">Review detected skills before adding them to your profile.</p>
+                  </div>
+                  <button type="button" onClick={handleResumeScan} disabled={scanningResume} className="btn-secondary">
+                    {scanningResume ? "Scanning..." : "Scan my resume"}
+                  </button>
+                </div>
+                {resumeSkills.length > 0 && (
+                  <div className="mt-4 space-y-3">
+                    <div className="flex flex-wrap gap-2">
+                      {resumeSkills.map((skill) => (
+                          <label key={skill} className="flex items-center gap-2 rounded-full border border-[#C9D5FF] bg-[var(--paper-raised)] px-3 py-1.5 text-sm font-medium text-[var(--ink-soft)]">
+                          <input
+                            type="checkbox"
+                            checked={selectedResumeSkills.includes(skill)}
+                            onChange={() => setSelectedResumeSkills((current) => current.includes(skill) ? current.filter((item) => item !== skill) : [...current, skill])}
+                            className="h-4 w-4 rounded border-[var(--line)] text-[var(--blue)] focus:ring-[#B9C8FF]"
+                          />
+                          {skill}
+                        </label>
+                      ))}
+                    </div>
+                    <button type="button" onClick={addSelectedResumeSkills} disabled={!selectedResumeSkills.length} className="btn-primary text-sm">
+                      Add selected skills
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
-          {message && <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{message}</div>}
+          <div className="rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-4 sm:p-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-base font-semibold text-[var(--ink)]">Notification preferences</h2>
+                <p className="mt-1 text-xs leading-5 text-[var(--ink-soft)]">
+                  Receive deadline reminders and status updates for your saved bucket list roles and applications.
+                </p>
+              </div>
+              <label className="relative inline-flex cursor-pointer items-center">
+                <input
+                  type="checkbox"
+                  checked={profile.notificationsEnabled !== false}
+                  onChange={(e) => setProfile({ ...profile, notificationsEnabled: e.target.checked })}
+                  className="h-4 w-4 rounded border-[var(--line)] text-[var(--blue)] focus:ring-[#B9C8FF]"
+                />
+                <span className="ml-2 text-sm font-medium text-[var(--ink)]">
+                  {profile.notificationsEnabled !== false ? "Enabled" : "Disabled"}
+                </span>
+              </label>
+            </div>
+          </div>
+
+          {message && <div className="rounded-xl border border-[#BFE0C8] bg-[#F0FAF2] px-3 py-2 text-sm text-[#438158]">{message}</div>}
 
           <div className="flex flex-wrap gap-3">
             <button type="submit" disabled={saving} className="btn-primary">

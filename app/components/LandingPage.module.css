@@ -1,0 +1,50 @@
+.pipelineCard {
+  animation: pipelineJourney 8s cubic-bezier(.76, 0, .24, 1) infinite;
+}
+
+.stageDot {
+  background: var(--line);
+  animation-duration: 8s;
+  animation-iteration-count: infinite;
+  animation-timing-function: steps(1, end);
+}
+
+.stageDot0 { animation-name: stageDot0; }
+.stageDot1 { animation-name: stageDot1; }
+.stageDot2 { animation-name: stageDot2; }
+.stageDot3 { animation-name: stageDot3; }
+
+@keyframes stageDot0 {
+  0%, 25% { background: var(--blue); }
+  25.01%, 100% { background: var(--line); }
+}
+
+@keyframes stageDot1 {
+  0%, 24.99% { background: var(--line); }
+  25%, 50% { background: var(--blue); }
+  50.01%, 100% { background: var(--line); }
+}
+
+@keyframes stageDot2 {
+  0%, 49.99% { background: var(--line); }
+  50%, 75% { background: var(--blue); }
+  75.01%, 100% { background: var(--line); }
+}
+
+@keyframes stageDot3 {
+  0%, 74.99% { background: var(--line); }
+  75%, 100% { background: var(--blue); }
+}
+
+@keyframes pipelineJourney {
+  0%, 18% { transform: translateX(0); }
+  23%, 43% { transform: translateX(calc(100% + 0.75rem)); }
+  48%, 68% { transform: translateX(calc(200% + 1.5rem)); }
+  73%, 93% { transform: translateX(calc(300% + 2.25rem)); }
+  100% { transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pipelineCard,
+  .stageDot { animation: none; }
+}

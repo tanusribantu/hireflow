@@ -6,6 +6,15 @@ import { onAuthStateChanged } from "firebase/auth";
 import { useEffect, useState } from "react";
 import { auth } from "../../lib/firebase";
 import { LoadingCardList } from "../components/LoadingSkeleton";
+import { Badge } from "../components/ui";
+
+function statusVariant(status: string): "status-new" | "status-screening" | "status-interview" | "status-offer" | "status-rejected" {
+  if (status === "Rejected") return "status-rejected";
+  if (status === "Offer") return "status-offer";
+  if (status === "Interview Scheduled" || status === "Interview Completed") return "status-interview";
+  if (status === "Under Review" || status === "Shortlisted") return "status-screening";
+  return "status-new";
+}
 
 export default function MyApplicationsPage() {
   const router = useRouter();
@@ -55,8 +64,8 @@ export default function MyApplicationsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <p className="text-sm font-medium uppercase tracking-[0.18em] text-indigo-600">Candidate</p>
-          <h1 className="mt-1 text-3xl font-bold text-slate-900">My Applications</h1>
+          <p className="text-sm font-medium uppercase tracking-[0.18em] text-[var(--blue)]">Candidate</p>
+          <h1 className="mt-1 text-3xl font-bold text-[var(--ink)]">My Applications</h1>
         </div>
         <Link href="/jobs" className="btn-primary">
           Browse jobs
@@ -71,8 +80,8 @@ export default function MyApplicationsPage() {
         </div>
       ) : apps.length === 0 ? (
         <div className="card text-center">
-          <h2 className="text-xl font-semibold text-slate-900">No applications yet</h2>
-          <p className="mt-2 text-slate-600">Start by exploring open roles and applying to the jobs that match your skills.</p>
+          <h2 className="text-xl font-semibold text-[var(--ink)]">No applications yet</h2>
+          <p className="mt-2 text-[var(--ink-soft)]">Start by exploring open roles and applying to the jobs that match your skills.</p>
           <div className="mt-6 flex justify-center gap-3">
             <Link href="/jobs" className="btn-primary">
               Explore jobs
@@ -88,30 +97,28 @@ export default function MyApplicationsPage() {
             <Link key={application.id} href={`/applications/${application.id}`} className="card block transition hover:-translate-y-0.5 hover:shadow-lg">
               <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                 <div>
-                  <p className="text-sm font-medium uppercase tracking-[0.12em] text-slate-500">{application.job?.location || "Remote"}</p>
-                  <h2 className="mt-1 text-xl font-semibold text-slate-900">{application.job?.title || "Role"}</h2>
+                  <p className="text-sm font-medium uppercase tracking-[0.12em] text-[var(--ink-faint)]">{application.job?.location || "Remote"}</p>
+                  <h2 className="mt-1 text-xl font-semibold text-[var(--ink)]">{application.job?.title || "Role"}</h2>
                 </div>
-                <span className="inline-flex rounded-full bg-indigo-50 px-3 py-1 text-sm font-medium text-indigo-700">
-                  {application.status || "Applied"}
-                </span>
+                <Badge variant={statusVariant(application.status || "Applied")}>{application.status || "Applied"}</Badge>
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-slate-600">
+              <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-[var(--ink-soft)]">
                 <span>{application.job?.employmentType || "Full-time"}</span>
                 <span>•</span>
                 <span>{(application.job?.requiredSkills || []).slice(0, 3).join(", ") || "Skills not listed"}</span>
               </div>
 
-              <div className="mt-5 flex items-center justify-between border-t border-slate-200 pt-4 text-sm">
+              <div className="mt-5 flex items-center justify-between border-t border-[var(--line)] pt-4 text-sm">
                 <div>
                   <span>Applied {new Date(application.appliedAt || Date.now()).toLocaleDateString()}</span>
                   {application.status === "Rejected" && application.rejectionReason && (
-                    <p className="mt-1 text-red-600">
+                    <p className="mt-2 rounded-xl border border-[#F2C7C7] bg-[#FFF2F2] px-3 py-2 text-[#A33A3A]">
                       Reason{application.rejectionReasonSource === "system" ? " (system-generated)" : ""}: {application.rejectionReason}
                     </p>
                   )}
                 </div>
-                <span className="text-indigo-600">View update →</span>
+                <span className="font-semibold text-[var(--blue)]">View update →</span>
               </div>
             </Link>
           ))}

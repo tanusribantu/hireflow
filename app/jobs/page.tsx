@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../../lib/firebase";
-import { collection, getDocs, query } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query } from "firebase/firestore";
 import Link from "next/link";
 import { LoadingCardList } from "../components/LoadingSkeleton";
+import { Badge } from "../components/ui";
 
 export default function JobsPage() {
   const [jobs, setJobs] = useState<any[]>([]);
@@ -35,7 +36,13 @@ export default function JobsPage() {
 
       const col = collection(db, "jobs");
       const snap = await getDocs(query(col));
-      let results = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) })) as any[];
+      const recruiterIds = Array.from(new Set(snap.docs.map((d) => (d.data() as any).recruiterId).filter(Boolean)));
+      const recruiterSnapshots = await Promise.all(recruiterIds.map((recruiterId) => getDoc(doc(db, "users", recruiterId))));
+      const verifiedRecruiterIds = new Set(recruiterSnapshots.filter((profileSnapshot) => profileSnapshot.data()?.companyVerified).map((profileSnapshot) => profileSnapshot.id));
+      let results = snap.docs.map((d) => {
+        const job = { id: d.id, ...(d.data() as any) };
+        return { ...job, companyVerified: verifiedRecruiterIds.has(job.recruiterId) };
+      }) as any[];
       setAppliedJobIds(applicationIds);
 
       if (skillFilter) {
@@ -89,9 +96,9 @@ export default function JobsPage() {
             onChange={(e) => setLocationFilter(e.target.value)}
             className="input-field"
           />
-          <div className="flex items-center gap-2 rounded-xl bg-slate-100 p-1 md:col-span-2">
+          <div className="flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--paper)] p-1 md:col-span-2">
             {(["all", "applied", "not-applied"] as const).map((filter) => (
-              <button key={filter} type="button" onClick={() => setApplicationFilter(filter)} className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium ${applicationFilter === filter ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600"}`}>
+              <button key={filter} type="button" onClick={() => setApplicationFilter(filter)} className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition ${applicationFilter === filter ? "bg-[var(--paper-raised)] text-[var(--blue)] shadow-sm" : "text-[var(--ink-soft)] hover:text-[var(--blue)]"}`}>
                 {filter === "all" ? "All Jobs" : filter === "applied" ? "Applied" : "Not Applied"}
               </button>
             ))}
@@ -122,22 +129,30 @@ export default function JobsPage() {
             <div key={job.id} className="card transition hover:-translate-y-0.5 hover:shadow-lg">
               <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                 <div>
-                  <h2 className="text-xl font-semibold text-slate-900">{job.title}</h2>
-                  <p className="mt-1 text-sm text-slate-600">{job.location} • {job.employmentType}</p>
+                  <h2 className="text-xl font-semibold text-[var(--ink)]">{job.title}</h2>
+                  {job.companyVerified && <Badge variant="verified-company" className="mt-2">Verified Company</Badge>}
+                  <p className="mt-1 text-sm text-[var(--ink-soft)]">
+                    {job.location} • {job.employmentType}
+                    {job.applicationDeadline && (
+                      <span className="ml-2 font-medium text-[var(--ink-faint)]">
+                        • Deadline: {job.applicationDeadline}
+                      </span>
+                    )}
+                  </p>
                 </div>
-                <span className="rounded-full bg-indigo-50 px-3 py-1 text-sm font-medium text-indigo-700">{job.status || "Open"}</span>
+                <Badge variant="status-new">{job.status || "Open"}</Badge>
               </div>
 
-              <p className="mt-4 text-slate-700">{job.description}</p>
+              <p className="mt-4 text-[var(--ink-soft)]">{job.description}</p>
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-2">
                   {(job.requiredSkills || []).map((item: any) => (
-                    <span key={typeof item === "string" ? item : item.skill} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">{typeof item === "string" ? item : item.skill}</span>
+                    <span key={typeof item === "string" ? item : item.skill} className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 py-1 text-xs font-medium text-[var(--ink-soft)]">{typeof item === "string" ? item : item.skill}</span>
                   ))}
                 </div>
                 {appliedJobIds.has(job.id) ? (
-                  <span className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">Applied</span>
+                  <Badge variant="status-screening">Applied</Badge>
                 ) : (
                   <Link href={`/jobs/${job.id}`} className="btn-primary">Apply now</Link>
                 )}
@@ -149,3 +164,16 @@ export default function JobsPage() {
     </div>
   );
 }
+
+// Add to the end of app/jobs/page.tsx
+
+// Utility to check if deadline has passed
+function isDeadlinePassed(deadline?: string) {
+  if (!deadline) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const jobDeadline = new Date(deadline);
+  jobDeadline.setHours(0, 0, 0, 0);
+  return jobDeadline < today;
+}
+

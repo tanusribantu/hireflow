@@ -17,17 +17,17 @@ export default function ApplicationProgress({ currentStatus }: { currentStatus: 
 
   return (
     <div className="w-full">
-      <div className="flex items-center justify-between text-sm text-gray-600 mb-3">
+      <div className="mb-3 flex items-start justify-between gap-1 text-xs text-[var(--ink-soft)] sm:text-sm">
         {STATUSES.map((s, i) => (
-          <div key={s} className="w-1/7 text-center">
-            <div className={`mx-auto w-8 h-8 rounded-full flex items-center justify-center ${i <= currentIndex ? 'bg-indigo-600 text-white' : 'bg-white border'}`}>{i+1}</div>
-            <div className="mt-2">{s}</div>
+          <div key={s} className="min-w-0 flex-1 text-center">
+            <div className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold ${i <= currentIndex ? "bg-[var(--blue)] text-white shadow-[0_5px_14px_rgba(36,81,245,0.2)]" : "border border-[var(--line)] bg-[var(--paper-raised)] text-[var(--ink-faint)]"}`}>{i + 1}</div>
+            <div className="mt-2 leading-tight">{s}</div>
           </div>
         ))}
       </div>
 
-      <div className="relative h-2 bg-gray-200 rounded overflow-hidden">
-        <div className="absolute left-0 top-0 h-2 bg-indigo-600" style={{ width: `${(currentIndex / (STATUSES.length - 1)) * 100}%` }} />
+      <div className="relative h-2 overflow-hidden rounded-full bg-[var(--line)]">
+        <div className="absolute left-0 top-0 h-2 rounded-full bg-[var(--blue)] transition-[width] duration-300" style={{ width: `${(currentIndex / (STATUSES.length - 1)) * 100}%` }} />
       </div>
     </div>
   );
