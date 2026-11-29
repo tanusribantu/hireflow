@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { db, auth } from "../../../lib/firebase";
+import { isDeadlinePassed } from "../../../lib/validateJob";
 import { doc, getDoc } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { Badge, Card } from "../../components/ui";
@@ -193,9 +194,7 @@ export default function JobDetailPage({ params }: { params: { id: string } }) {
     );
   }
 
-  const isDeadlinePassed = Boolean(
-    job?.applicationDeadline && new Date(`${job.applicationDeadline}T23:59:59`).getTime() < Date.now()
-  );
+  const deadlinePassed = isDeadlinePassed(job?.applicationDeadline);
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -206,10 +205,10 @@ export default function JobDetailPage({ params }: { params: { id: string } }) {
             <h1 className="mt-1 text-3xl font-bold text-[var(--ink)]">{job.title}</h1>
             {job.applicationDeadline && (
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <Badge variant={isDeadlinePassed ? "status-rejected" : "status-screening"}>
-                  {isDeadlinePassed ? "Deadline passed" : `Deadline: ${job.applicationDeadline}`}
+                <Badge variant={deadlinePassed ? "status-rejected" : "status-screening"}>
+                  {deadlinePassed ? "Deadline passed" : `Deadline: ${job.applicationDeadline}`}
                 </Badge>
-                {isDeadlinePassed ? (
+                {deadlinePassed ? (
                   <span className="text-xs font-semibold text-[#A33A3A]">Applications closed</span>
                 ) : (
                   <span className="text-xs text-[var(--ink-faint)]">
@@ -263,7 +262,7 @@ export default function JobDetailPage({ params }: { params: { id: string } }) {
                     day: "numeric",
                   })}
                 </p>
-                {isDeadlinePassed && (
+                {deadlinePassed && (
                   <span className="mt-1 inline-block text-xs font-semibold text-[#A33A3A]">
                     Applications closed
                   </span>
@@ -303,10 +302,10 @@ export default function JobDetailPage({ params }: { params: { id: string } }) {
         <div className="mt-8 flex flex-wrap items-center gap-3">
           <button
             onClick={handleApply}
-            disabled={applying || hasApplied || isDeadlinePassed}
-            className={hasApplied || isDeadlinePassed ? "btn-secondary cursor-not-allowed opacity-75" : "btn-primary"}
+            disabled={applying || hasApplied || deadlinePassed}
+            className={hasApplied || deadlinePassed ? "btn-secondary cursor-not-allowed opacity-75" : "btn-primary"}
           >
-            {hasApplied ? "Applied" : isDeadlinePassed ? "Deadline passed" : applying ? "Applying…" : "Apply now"}
+            {hasApplied ? "Applied" : deadlinePassed ? "Deadline passed" : applying ? "Applying…" : "Apply now"}
           </button>
           {!isRecruiter && (
             <button

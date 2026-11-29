@@ -3,8 +3,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { auth, db } from "../../../lib/firebase";
-import { collection, addDoc } from "firebase/firestore";
+import { auth } from "../../../lib/firebase";
+import { EMPLOYMENT_TYPE_OPTIONS } from "../../../lib/constants";
+import {
+  getKolkataTodayDateString,
+  getMaxJobDeadlineDateString,
+  validateJobInput,
+  type JobValidationField,
+} from "../../../lib/validateJob";
 import { Card, Input, Select, Textarea } from "../../components/ui";
 
 type RequiredSkill = {
@@ -20,15 +26,40 @@ export default function NewJobPage() {
   const [skillInput, setSkillInput] = useState("");
   const [atsEnabled, setAtsEnabled] = useState(true);
   const [location, setLocation] = useState("");
-  const [employmentType, setEmploymentType] = useState("full-time");
+  const [employmentType, setEmploymentType] = useState<string>(EMPLOYMENT_TYPE_OPTIONS[0].value);
   const [experienceLevel, setExperienceLevel] = useState("");
-  const [salaryMin, setSalaryMin] = useState(0);
-  const [salaryMax, setSalaryMax] = useState(0);
+  const [salaryMin, setSalaryMin] = useState("0");
+  const [salaryMax, setSalaryMax] = useState("0");
   const [applicationDeadline, setApplicationDeadline] = useState("");
+  const [touched, setTouched] = useState<Partial<Record<JobValidationField, boolean>>>({});
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const parsedSalaryMin = salaryMin.trim() === "" ? NaN : Number(salaryMin);
+  const parsedSalaryMax = salaryMax.trim() === "" ? NaN : Number(salaryMax);
+  const validation = validateJobInput({
+    title,
+    description,
+    requiredSkills,
+    atsEnabled,
+    location,
+    employmentType,
+    experienceLevel,
+    salaryRange: { min: parsedSalaryMin, max: parsedSalaryMax },
+    applicationDeadline,
+  });
+
+  function markTouched(field: JobValidationField) {
+    setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+  }
+
+  function fieldError(field: JobValidationField): string | undefined {
+    return touched[field] || submitAttempted ? validation.errors[field] : undefined;
+  }
+
   function addSkill() {
+    markTouched("requiredSkills");
     const skill = skillInput.trim();
     if (!skill || requiredSkills.some((item) => item.skill.toLowerCase() === skill.toLowerCase())) {
       setSkillInput("");
@@ -39,38 +70,38 @@ export default function NewJobPage() {
   }
 
   function removeSkill(skillToRemove: string) {
+    markTouched("requiredSkills");
     setRequiredSkills((current) => current.filter((item) => item.skill !== skillToRemove));
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setSaving(true);
+    setSubmitAttempted(true);
     setError(null);
+
+    if (!validation.valid || !validation.normalized) {
+      return;
+    }
+
+    setSaving(true);
     try {
       const user = auth.currentUser;
       if (!user) throw new Error("You must be signed in as a recruiter to post a job.");
 
-      if (!applicationDeadline) {
-        throw new Error("Application deadline is required.");
+      const token = await user.getIdToken();
+      const response = await fetch("/api/jobs", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(validation.normalized),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to create job");
       }
 
-      const job = {
-        recruiterId: user.uid,
-        title,
-        description,
-        requiredSkills,
-        atsEnabled,
-        location,
-        employmentType,
-        experienceLevel,
-        salaryRange: { min: Number(salaryMin), max: Number(salaryMax) },
-        status: "open",
-        createdAt: new Date().toISOString(),
-        applicationDeadline,
-        deadlineHistory: [{ deadline: applicationDeadline, changedAt: new Date().toISOString() }],
-      } as any;
-
-      await addDoc(collection(db, "jobs"), job);
       setSaving(false);
       router.push("/my-listings");
     } catch (err: any) {
@@ -80,6 +111,9 @@ export default function NewJobPage() {
       setSaving(false);
     }
   }
+
+  const minDeadline = getKolkataTodayDateString();
+  const maxDeadline = getMaxJobDeadlineDateString();
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -94,15 +128,36 @@ export default function NewJobPage() {
           </Link>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+        <form noValidate onSubmit={handleSubmit} className="mt-6 space-y-5">
           <div>
             <label htmlFor="job-title" className="block text-sm font-semibold text-[var(--ink)]">Title</label>
-            <Input id="job-title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+            <Input
+              id="job-title"
+              value={title}
+              onChange={(e) => {
+                markTouched("title");
+                setTitle(e.target.value);
+              }}
+              onBlur={() => markTouched("title")}
+              required
+            />
+            {fieldError("title") && <p role="alert" className="mt-1 text-xs font-medium text-[#A33A3A]">{fieldError("title")}</p>}
           </div>
 
           <div>
             <label htmlFor="job-description" className="block text-sm font-semibold text-[var(--ink)]">Description</label>
-            <Textarea id="job-description" value={description} onChange={(e) => setDescription(e.target.value)} rows={5} required />
+            <Textarea
+              id="job-description"
+              value={description}
+              onChange={(e) => {
+                markTouched("description");
+                setDescription(e.target.value);
+              }}
+              onBlur={() => markTouched("description")}
+              rows={5}
+              required
+            />
+            {fieldError("description") && <p role="alert" className="mt-1 text-xs font-medium text-[#A33A3A]">{fieldError("description")}</p>}
           </div>
 
           <div>
@@ -137,6 +192,7 @@ export default function NewJobPage() {
                     addSkill();
                   }
                 }}
+                onBlur={() => markTouched("requiredSkills")}
                 onPaste={(event) => event.preventDefault()}
                 maxLength={60}
                 placeholder={requiredSkills.length ? "Add another skill" : "Type one skill, then press Enter"}
@@ -144,6 +200,7 @@ export default function NewJobPage() {
               />
             </div>
             <p className="mt-1 text-xs text-[var(--ink-faint)]">Add one skill at a time with Enter or comma.</p>
+            {fieldError("requiredSkills") && <p role="alert" className="mt-1 text-xs font-medium text-[#A33A3A]">{fieldError("requiredSkills")}</p>}
           </div>
 
           <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#D6DEFF] bg-[#F4F7FF] px-4 py-4 text-sm text-[var(--ink-soft)]">
@@ -157,31 +214,81 @@ export default function NewJobPage() {
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <label htmlFor="job-location" className="block text-sm font-semibold text-[var(--ink)]">Location</label>
-              <Input id="job-location" value={location} onChange={(e) => setLocation(e.target.value)} />
+              <Input
+                id="job-location"
+                value={location}
+                onChange={(e) => {
+                  markTouched("location");
+                  setLocation(e.target.value);
+                }}
+                onBlur={() => markTouched("location")}
+              />
+              {fieldError("location") && <p role="alert" className="mt-1 text-xs font-medium text-[#A33A3A]">{fieldError("location")}</p>}
             </div>
             <div>
               <label htmlFor="job-employment-type" className="block text-sm font-semibold text-[var(--ink)]">Employment type</label>
-              <Select id="job-employment-type" value={employmentType} onChange={(e) => setEmploymentType(e.target.value)}>
-                <option value="full-time">Full-time</option>
-                <option value="internship">Internship</option>
-                <option value="remote">Remote</option>
+              <Select
+                id="job-employment-type"
+                value={employmentType}
+                onChange={(e) => {
+                  markTouched("employmentType");
+                  setEmploymentType(e.target.value);
+                }}
+              >
+                {EMPLOYMENT_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
               </Select>
+              {fieldError("employmentType") && <p role="alert" className="mt-1 text-xs font-medium text-[#A33A3A]">{fieldError("employmentType")}</p>}
             </div>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <label htmlFor="job-experience" className="block text-sm font-semibold text-[var(--ink)]">Experience level</label>
-              <Input id="job-experience" value={experienceLevel} onChange={(e) => setExperienceLevel(e.target.value)} />
+              <Input
+                id="job-experience"
+                value={experienceLevel}
+                onChange={(e) => {
+                  markTouched("experienceLevel");
+                  setExperienceLevel(e.target.value);
+                }}
+                onBlur={() => markTouched("experienceLevel")}
+              />
+              {fieldError("experienceLevel") && <p role="alert" className="mt-1 text-xs font-medium text-[#A33A3A]">{fieldError("experienceLevel")}</p>}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="job-salary-min" className="block text-sm font-semibold text-[var(--ink)]">Salary min</label>
-                <Input id="job-salary-min" type="number" value={salaryMin} onChange={(e) => setSalaryMin(Number(e.target.value))} />
+                <Input
+                  id="job-salary-min"
+                  type="number"
+                  min={0}
+                  value={salaryMin}
+                  onChange={(e) => {
+                    markTouched("salaryMin");
+                    setSalaryMin(e.target.value);
+                  }}
+                  onBlur={() => markTouched("salaryMin")}
+                />
+                {fieldError("salaryMin") && <p role="alert" className="mt-1 text-xs font-medium text-[#A33A3A]">{fieldError("salaryMin")}</p>}
               </div>
               <div>
                 <label htmlFor="job-salary-max" className="block text-sm font-semibold text-[var(--ink)]">Salary max</label>
-                <Input id="job-salary-max" type="number" value={salaryMax} onChange={(e) => setSalaryMax(Number(e.target.value))} />
+                <Input
+                  id="job-salary-max"
+                  type="number"
+                  min={0}
+                  value={salaryMax}
+                  onChange={(e) => {
+                    markTouched("salaryMax");
+                    setSalaryMax(e.target.value);
+                  }}
+                  onBlur={() => markTouched("salaryMax")}
+                />
+                {fieldError("salaryMax") && <p role="alert" className="mt-1 text-xs font-medium text-[#A33A3A]">{fieldError("salaryMax")}</p>}
               </div>
             </div>
           </div>
@@ -193,19 +300,26 @@ export default function NewJobPage() {
             <Input
               id="job-deadline"
               type="date"
+              min={minDeadline}
+              max={maxDeadline}
               value={applicationDeadline}
-              onChange={(e) => setApplicationDeadline(e.target.value)}
+              onChange={(e) => {
+                markTouched("applicationDeadline");
+                setApplicationDeadline(e.target.value);
+              }}
+              onBlur={() => markTouched("applicationDeadline")}
               required
             />
             <p className="mt-1 text-xs text-[var(--ink-faint)]">
               Candidates must submit applications before this date. You can extend or change it later.
             </p>
+            {fieldError("applicationDeadline") && <p role="alert" className="mt-1 text-xs font-medium text-[#A33A3A]">{fieldError("applicationDeadline")}</p>}
           </div>
 
-          {error && <div className="rounded-xl border border-[#F2C7C7] bg-[#FFF2F2] px-3 py-2 text-sm text-[#A33A3A]">{error}</div>}
+          {error && <div role="alert" className="rounded-xl border border-[#F2C7C7] bg-[#FFF2F2] px-3 py-2 text-sm text-[#A33A3A]">{error}</div>}
 
           <div className="flex flex-wrap gap-3">
-            <button type="submit" disabled={saving} className="btn-primary">
+            <button type="submit" disabled={saving || (submitAttempted && !validation.valid)} className="btn-primary">
               {saving ? "Posting…" : "Post job"}
             </button>
             <Link href="/my-listings" className="btn-secondary">

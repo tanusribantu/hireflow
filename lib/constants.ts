@@ -21,3 +21,12 @@ export function isInterviewStageStatus(status: string | undefined | null): boole
 export function isScreeningStageStatus(status: string | undefined | null): boolean {
   return typeof status === "string" && (SCREENING_STAGE_STATUSES as readonly string[]).includes(status);
 }
+
+export const EMPLOYMENT_TYPE_OPTIONS = [
+  { value: "full-time", label: "Full-time" },
+  { value: "internship", label: "Internship" },
+  { value: "remote", label: "Remote" },
+] as const;
+
+export type EmploymentTypeValue = (typeof EMPLOYMENT_TYPE_OPTIONS)[number]["value"];
+

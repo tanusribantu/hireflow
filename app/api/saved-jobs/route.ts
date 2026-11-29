@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminAuth, adminDb } from "../../../lib/firebaseAdmin";
+import { isDeadlinePassed } from "../../../lib/validateJob";
 
 async function verifyCandidate(req: NextRequest) {
   if (!adminAuth || !adminDb) {
@@ -52,11 +53,19 @@ export async function GET(req: NextRequest) {
           };
         }
 
+        const derivedStatus: "saved" | "missed" = jobData?.applicationDeadline
+          ? isDeadlinePassed(jobData.applicationDeadline)
+            ? "missed"
+            : "saved"
+          : data.status === "missed"
+            ? "missed"
+            : "saved";
+
         return {
           id: docSnap.id,
           jobId,
           savedAt: data.savedAt || new Date().toISOString(),
-          status: data.status || "saved",
+          status: derivedStatus,
           job: jobData,
         };
       })

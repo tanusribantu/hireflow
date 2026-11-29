@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "../../../../lib/firebaseAdmin";
+import { isDeadlinePassed } from "../../../../lib/validateJob";
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
@@ -14,6 +15,18 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const jobSnap = await adminDb.collection("jobs").doc(jobId).get();
+    if (!jobSnap.exists) {
+      return NextResponse.json({ error: "Job not found" }, { status: 400 });
+    }
+    const job = jobSnap.data() as any;
+    if (job?.status === "closed") {
+      return NextResponse.json({ error: "This job posting is closed and no longer accepting applications" }, { status: 400 });
+    }
+    if (isDeadlinePassed(job?.applicationDeadline)) {
+      return NextResponse.json({ error: "The application deadline for this job has passed" }, { status: 400 });
+    }
+
     // Check for existing application
     const appsRef = adminDb.collection("applications");
     const q = appsRef.where("candidateId", "==", candidateId).where("jobId", "==", jobId).limit(1);

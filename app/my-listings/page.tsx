@@ -3,9 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import { collection, doc, getDocs, query, updateDoc, where, arrayUnion } from "firebase/firestore";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { auth, db } from "../../lib/firebase";
+import {
+  getKolkataTodayDateString,
+  getMaxJobDeadlineDateString,
+  validateJobDeadline,
+} from "../../lib/validateJob";
 import { LoadingCardList } from "../components/LoadingSkeleton";
 import { Badge, Card, Input } from "../components/ui";
 
@@ -80,19 +85,33 @@ export default function MyListingsPage() {
   }
 
   async function handleSaveDeadline(jobId: string) {
-    if (!editingDeadline) {
-      setDeadlineFeedback({ id: jobId, message: "Please select a valid deadline date.", isError: true });
+    const deadlineError = validateJobDeadline(editingDeadline);
+    if (deadlineError) {
+      setDeadlineFeedback({ id: jobId, message: deadlineError, isError: true });
       return;
     }
     setSavingDeadline(true);
     setDeadlineFeedback(null);
     try {
-      await updateDoc(doc(db, "jobs", jobId), {
-        applicationDeadline: editingDeadline,
-        deadlineHistory: arrayUnion({ deadline: editingDeadline, changedAt: new Date().toISOString() }),
+      const user = auth.currentUser;
+      if (!user) throw new Error("You must be signed in.");
+      const token = await user.getIdToken();
+      const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/deadline`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ applicationDeadline: editingDeadline.trim() }),
       });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to update deadline");
+      }
+
+      const updatedDeadline = data.applicationDeadline || editingDeadline.trim();
       setJobs((prevJobs) =>
-        prevJobs.map((j) => (j.id === jobId ? { ...j, applicationDeadline: editingDeadline } : j))
+        prevJobs.map((j) => (j.id === jobId ? { ...j, applicationDeadline: updatedDeadline } : j))
       );
       setDeadlineFeedback({ id: jobId, message: "Deadline updated successfully!" });
       setEditingJobId(null);
@@ -103,6 +122,9 @@ export default function MyListingsPage() {
       setSavingDeadline(false);
     }
   }
+
+  const minDeadline = getKolkataTodayDateString();
+  const maxDeadline = getMaxJobDeadlineDateString();
 
   return (
     <div className="space-y-6">
@@ -185,38 +207,51 @@ export default function MyListingsPage() {
               </div>
 
               <div className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--paper)] p-3.5">
-                {editingJobId === job.id ? (
-                  <div className="space-y-2">
-                    <label htmlFor={`edit-deadline-${job.id}`} className="block text-xs font-bold text-[var(--ink)]">
-                      Change application deadline (extend or prepone):
-                    </label>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Input
-                        id={`edit-deadline-${job.id}`}
-                        type="date"
-                        value={editingDeadline}
-                        onChange={(e) => setEditingDeadline(e.target.value)}
-                        className="mt-0 w-auto text-xs"
-                      />
-                      <button
-                        type="button"
-                        disabled={savingDeadline}
-                        onClick={() => handleSaveDeadline(job.id)}
-                        className="btn-primary text-xs py-2 px-4"
-                      >
-                        {savingDeadline ? "Saving…" : "Save deadline"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={savingDeadline}
-                        onClick={cancelEditingDeadline}
-                        className="btn-secondary text-xs py-2 px-3.5"
-                      >
-                        Cancel
-                      </button>
+                {editingJobId === job.id ? (() => {
+                  const inlineDeadlineError = validateJobDeadline(editingDeadline);
+                  return (
+                    <div className="space-y-2">
+                      <label htmlFor={`edit-deadline-${job.id}`} className="block text-xs font-bold text-[var(--ink)]">
+                        Change application deadline (extend or prepone):
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Input
+                          id={`edit-deadline-${job.id}`}
+                          type="date"
+                          min={minDeadline}
+                          max={maxDeadline}
+                          value={editingDeadline}
+                          onChange={(e) => {
+                            setEditingDeadline(e.target.value);
+                            setDeadlineFeedback(null);
+                          }}
+                          className="mt-0 w-auto text-xs"
+                        />
+                        <button
+                          type="button"
+                          disabled={savingDeadline || Boolean(inlineDeadlineError)}
+                          onClick={() => handleSaveDeadline(job.id)}
+                          className="btn-primary text-xs py-2 px-4"
+                        >
+                          {savingDeadline ? "Saving…" : "Save deadline"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingDeadline}
+                          onClick={cancelEditingDeadline}
+                          className="btn-secondary text-xs py-2 px-3.5"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                      {inlineDeadlineError && (
+                        <p role="alert" className="text-xs font-medium text-[#A33A3A]">
+                          {inlineDeadlineError}
+                        </p>
+                      )}
                     </div>
-                  </div>
-                ) : (
+                  );
+                })() : (
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-faint)]">

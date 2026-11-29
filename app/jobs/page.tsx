@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../../lib/firebase";
+import { isDeadlinePassed } from "../../lib/validateJob";
 import { collection, doc, getDoc, getDocs, query } from "firebase/firestore";
 import Link from "next/link";
 import { LoadingCardList } from "../components/LoadingSkeleton";
@@ -125,55 +126,51 @@ export default function JobsPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          {jobs.map((job) => (
-            <div key={job.id} className="card transition hover:-translate-y-0.5 hover:shadow-lg">
-              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <div>
-                  <h2 className="text-xl font-semibold text-[var(--ink)]">{job.title}</h2>
-                  {job.companyVerified && <Badge variant="verified-company" className="mt-2">Verified Company</Badge>}
-                  <p className="mt-1 text-sm text-[var(--ink-soft)]">
-                    {job.location} • {job.employmentType}
-                    {job.applicationDeadline && (
-                      <span className="ml-2 font-medium text-[var(--ink-faint)]">
-                        • Deadline: {job.applicationDeadline}
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <Badge variant="status-new">{job.status || "Open"}</Badge>
-              </div>
+          {jobs.map((job) => {
+            const deadlinePassed = isDeadlinePassed(job.applicationDeadline);
 
-              <p className="mt-4 text-[var(--ink-soft)]">{job.description}</p>
-
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap gap-2">
-                  {(job.requiredSkills || []).map((item: any) => (
-                    <span key={typeof item === "string" ? item : item.skill} className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 py-1 text-xs font-medium text-[var(--ink-soft)]">{typeof item === "string" ? item : item.skill}</span>
-                  ))}
+            return (
+              <div key={job.id} className="card transition hover:-translate-y-0.5 hover:shadow-lg">
+                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <div>
+                    <h2 className="text-xl font-semibold text-[var(--ink)]">{job.title}</h2>
+                    {job.companyVerified && <Badge variant="verified-company" className="mt-2">Verified Company</Badge>}
+                    <p className="mt-1 text-sm text-[var(--ink-soft)]">
+                      {job.location} • {job.employmentType}
+                      {job.applicationDeadline && (
+                        <span className="ml-2 font-medium text-[var(--ink-faint)]">
+                          • Deadline: {job.applicationDeadline}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <Badge variant="status-new">{job.status || "Open"}</Badge>
                 </div>
-                {appliedJobIds.has(job.id) ? (
-                  <Badge variant="status-screening">Applied</Badge>
-                ) : (
-                  <Link href={`/jobs/${job.id}`} className="btn-primary">Apply now</Link>
-                )}
+
+                <p className="mt-4 text-[var(--ink-soft)]">{job.description}</p>
+
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap gap-2">
+                    {(job.requiredSkills || []).map((item: any) => (
+                      <span key={typeof item === "string" ? item : item.skill} className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 py-1 text-xs font-medium text-[var(--ink-soft)]">{typeof item === "string" ? item : item.skill}</span>
+                    ))}
+                  </div>
+                  {appliedJobIds.has(job.id) ? (
+                    <Badge variant="status-screening">Applied</Badge>
+                  ) : deadlinePassed ? (
+                    <button type="button" disabled className="btn-secondary cursor-not-allowed opacity-75">
+                      Deadline passed
+                    </button>
+                  ) : (
+                    <Link href={`/jobs/${job.id}`} className="btn-primary">Apply now</Link>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
   );
-}
-
-// Add to the end of app/jobs/page.tsx
-
-// Utility to check if deadline has passed
-function isDeadlinePassed(deadline?: string) {
-  if (!deadline) return false;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const jobDeadline = new Date(deadline);
-  jobDeadline.setHours(0, 0, 0, 0);
-  return jobDeadline < today;
 }
 
