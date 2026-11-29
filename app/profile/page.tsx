@@ -7,11 +7,30 @@ import { onAuthStateChanged } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
 
+function dedupeSkills(items: string[]): string[] {
+  const seen = new Set<string>();
+  const parsed: string[] = [];
+  for (const part of items) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const normalized = trimmed.toLowerCase();
+    if (seen.has(normalized)) continue;
+    seen.add(normalized);
+    parsed.push(trimmed);
+  }
+  return parsed;
+}
+
+function parseSkillsInput(raw: string): string[] {
+  return dedupeSkills(raw.split(","));
+}
+
 export default function ProfilePage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [profile, setProfile] = useState<any>({});
+  const [skillsInput, setSkillsInput] = useState("");
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [scanningResume, setScanningResume] = useState(false);
@@ -22,7 +41,11 @@ export default function ProfilePage() {
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (!user) return router.push("/auth/signin");
       const snap = await getDoc(doc(db, "users", user.uid));
-      if (snap.exists()) setProfile(snap.data());
+      if (snap.exists()) {
+        const snapData = snap.data();
+        setProfile(snapData);
+        setSkillsInput(Array.isArray(snapData.skills) ? snapData.skills.join(", ") : "");
+      }
       setLoading(false);
     });
     return () => unsub();
@@ -43,16 +66,19 @@ export default function ProfilePage() {
         resumeUrl = await getDownloadURL(rRef);
       }
 
+      const parsedSkills = parseSkillsInput(skillsInput);
       const data = {
         ...profile,
         resumeUrl,
-        skills: profile.skills || [],
+        skills: parsedSkills,
         experience: profile.experience || [],
         education: profile.education || [],
         notificationsEnabled: profile.notificationsEnabled !== false,
       };
 
       await setDoc(doc(db, "users", user.uid), data, { merge: true });
+      setProfile((current: any) => ({ ...current, skills: parsedSkills }));
+      setSkillsInput(parsedSkills.join(", "));
       setMessage("Profile saved.");
     } catch (err: any) {
       setMessage(err.message || "Save failed");
@@ -89,9 +115,10 @@ export default function ProfilePage() {
     try {
       const user = auth.currentUser;
       if (!user) throw new Error("Not authenticated");
-      const skills = Array.from(new Set([...(profile.skills || []), ...selectedResumeSkills]));
+      const skills = dedupeSkills([...parseSkillsInput(skillsInput), ...selectedResumeSkills]);
       await setDoc(doc(db, "users", user.uid), { skills }, { merge: true });
       setProfile((current: any) => ({ ...current, skills }));
+      setSkillsInput(skills.join(", "));
       setMessage("Selected resume skills added to your profile.");
     } catch (error: any) {
       setMessage(error.message || "Could not update profile skills");
@@ -139,8 +166,13 @@ export default function ProfilePage() {
             <label htmlFor="profile-skills" className="block text-sm font-semibold text-[var(--ink)]">Skills (comma separated)</label>
             <input
               id="profile-skills"
-              value={(profile.skills || []).join(", ")}
-              onChange={(e) => setProfile({ ...profile, skills: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+              value={skillsInput}
+              onChange={(e) => setSkillsInput(e.target.value)}
+              onBlur={() => {
+                const parsed = parseSkillsInput(skillsInput);
+                setProfile((current: any) => ({ ...current, skills: parsed }));
+                setSkillsInput(parsed.join(", "));
+              }}
               className="input-field"
             />
           </div>
