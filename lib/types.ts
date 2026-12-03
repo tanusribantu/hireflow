@@ -88,4 +88,41 @@ export interface NotificationRecord {
   emailSent?: boolean;
 }
 
+export type SkillEvidenceTier = "self-reported" | "project-backed" | "quiz-verified";
+export type SkillImportance = "must-have" | "nice-to-have";
+export type MatchVerdict = "Strong" | "Partial" | "Low";
+
+export interface MatchSummary {
+  verdict: MatchVerdict | null;
+  reason: string;
+  mustHaveTotal: number;
+  mustHaveMatched: number;
+  missingMustHaves: string[];
+  matchedSkills: Array<{
+    skill: string;
+    evidenceTier: SkillEvidenceTier;
+    importance: SkillImportance;
+  }>;
+  missingSkills: Array<{
+    skill: string;
+    importance: SkillImportance;
+  }>;
+}
+
+export interface ApplicantView {
+  id: string;
+  jobId: string;
+  status: ApplicationStatus;
+  statusHistory: Array<{ status: string; timestamp: string }>;
+  appliedAt: string;
+  rejectionReason?: string;
+  rejectionReasonSource?: "recruiter" | "system";
+  interview?: ApplicationRecord["interview"];
+  candidate: {
+    name: string;
+    email: string;
+  };
+  match: MatchSummary;
+}
+
 

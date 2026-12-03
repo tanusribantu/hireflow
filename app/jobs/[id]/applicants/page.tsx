@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
 import { useEffect, useState } from "react";
 import { auth } from "../../../../lib/firebase";
+import type { ApplicantView, MatchVerdict } from "../../../../lib/types";
 import { LoadingCardList } from "../../../components/LoadingSkeleton";
 import { Badge, Card } from "../../../components/ui";
 
@@ -16,90 +17,17 @@ function statusBadgeVariant(status: string): "status-new" | "status-screening" |
   return "status-new";
 }
 
-function matchBadgeVariant(matchScore: string | null): "match-strong" | "match-partial" | "match-low" {
-  if (matchScore === "Strong") return "match-strong";
-  if (matchScore === "Partial") return "match-partial";
+function matchBadgeVariant(verdict: MatchVerdict | string | null | undefined): "match-strong" | "match-partial" | "match-low" {
+  if (verdict === "Strong") return "match-strong";
+  if (verdict === "Partial") return "match-partial";
   return "match-low";
-}
-
-function normalizeSkillName(skill: string) {
-  return skill.trim().toLowerCase();
-}
-
-function chooseHigherEvidenceTier(current: string | undefined, incoming: string) {
-  const weights: Record<string, number> = {
-    "self-reported": 1,
-    "project-backed": 2,
-    "quiz-verified": 3,
-  };
-  const currentWeight = current ? weights[current] ?? 0 : 0;
-  const incomingWeight = weights[incoming] ?? 0;
-  return incomingWeight > currentWeight ? incoming : current ?? incoming;
-}
-
-function buildCandidateSkillEvidence(candidate: any) {
-  const evidenceMap: Record<string, string> = {};
-  for (const skill of Array.isArray(candidate?.skills) ? candidate.skills : []) {
-    if (typeof skill !== "string") continue;
-    const normalized = normalizeSkillName(skill);
-    evidenceMap[normalized] = chooseHigherEvidenceTier(evidenceMap[normalized], "self-reported");
-  }
-  for (const project of Array.isArray(candidate?.projects) ? candidate.projects : []) {
-    if (!project || !Array.isArray(project.demonstratesSkills)) continue;
-    for (const skill of project.demonstratesSkills) {
-      if (typeof skill !== "string") continue;
-      const normalized = normalizeSkillName(skill);
-      evidenceMap[normalized] = chooseHigherEvidenceTier(evidenceMap[normalized], "project-backed");
-    }
-  }
-  for (const entry of Array.isArray(candidate?.verifiedSkills) ? candidate.verifiedSkills : []) {
-    const skillName = typeof entry === "string" ? entry : entry?.skill;
-    if (typeof skillName !== "string") continue;
-    const normalized = normalizeSkillName(skillName);
-    evidenceMap[normalized] = chooseHigherEvidenceTier(evidenceMap[normalized], "quiz-verified");
-  }
-  return evidenceMap;
-}
-
-function calculateWeightedMatch(candidate: any, job: any) {
-  const evidenceMap = buildCandidateSkillEvidence(candidate);
-  const requiredSkills = Array.isArray(job?.requiredSkills) ? job.requiredSkills : [];
-
-  if (!requiredSkills.length) {
-    return { matchScore: null };
-  }
-
-  let weightedTotal = 0;
-  let maxPossible = 0;
-
-  for (const requiredSkill of requiredSkills) {
-    const skillName = typeof requiredSkill === "string" ? requiredSkill : requiredSkill?.skill;
-    if (typeof skillName !== "string") continue;
-    const normalized = normalizeSkillName(skillName);
-    const importance = typeof requiredSkill === "string" ? "nice-to-have" : requiredSkill?.importance === "must-have" ? "must-have" : "nice-to-have";
-    const importanceWeight = importance === "must-have" ? 3 : 1;
-    maxPossible += 3 * importanceWeight;
-
-    const evidenceTier = evidenceMap[normalized];
-    if (!evidenceTier) continue;
-
-    const evidenceWeight = evidenceTier === "quiz-verified" ? 3 : evidenceTier === "project-backed" ? 2 : 1;
-    weightedTotal += evidenceWeight * importanceWeight;
-  }
-
-  if (maxPossible === 0) return { matchScore: null };
-
-  const percentage = (weightedTotal / maxPossible) * 100;
-  const matchScore = percentage > 70 ? "Strong" : percentage >= 40 ? "Partial" : "Low";
-
-  return { matchScore };
 }
 
 export default function JobApplicantsPage() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
   const [job, setJob] = useState<any>(null);
-  const [applications, setApplications] = useState<any[]>([]);
+  const [applications, setApplications] = useState<ApplicantView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [resumeLoadingById, setResumeLoadingById] = useState<Record<string, boolean>>({});
@@ -120,11 +48,7 @@ export default function JobApplicantsPage() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Unable to load applicants");
         setJob(data.job);
-        const mappedApplications = (data.applications || []).map((app: any) => ({
-          ...app,
-          ...(app.candidate && data.job ? calculateWeightedMatch(app.candidate, data.job) : { matchScore: null }),
-        }));
-        setApplications(mappedApplications);
+        setApplications(data.applications || []);
       } catch (loadError: any) {
         console.error("Failed to load applicants:", loadError);
         setError(loadError.message || "Unable to load applicants");
@@ -268,6 +192,11 @@ export default function JobApplicantsPage() {
             const candidateName = application.candidate?.name || "Candidate";
             const candidateEmail = application.candidate?.email || "";
             const status = application.status || "Applied";
+            const mustHaveMatched = application.match?.mustHaveMatched ?? 0;
+            const mustHaveTotal = application.match?.mustHaveTotal ?? 0;
+            const missingMustHaves = application.match?.missingMustHaves || [];
+            const visibleMissing = missingMustHaves.slice(0, 3);
+            const extraMissing = missingMustHaves.length - visibleMissing.length;
 
             return (
               <Card
@@ -279,36 +208,27 @@ export default function JobApplicantsPage() {
                     <div className="flex flex-wrap items-center gap-2.5">
                       <h3 className="text-lg font-bold text-[var(--ink)]">{candidateName}</h3>
                       <Badge variant={statusBadgeVariant(status)}>{status}</Badge>
-                      {application.matchScore ? (
-                        <Badge variant={matchBadgeVariant(application.matchScore)}>
-                          {application.matchScore} match
-                        </Badge>
-                      ) : (
-                        <Badge variant="match-low">No ATS score</Badge>
-                      )}
+                      <Badge
+                        variant={matchBadgeVariant(application.match?.verdict)}
+                        title={application.match?.reason || ""}
+                      >
+                        {application.match?.verdict ? `${application.match.verdict} match` : "Not scored"}
+                      </Badge>
                     </div>
 
                     {candidateEmail && (
                       <p className="text-xs text-[var(--ink-faint)]">{candidateEmail}</p>
                     )}
 
-                    {Array.isArray(application.candidate?.skills) && application.candidate.skills.length > 0 && (
-                      <div className="flex flex-wrap gap-1 pt-1">
-                        {application.candidate.skills.slice(0, 5).map((skill: string) => (
-                          <span
-                            key={skill}
-                            className="rounded-md border border-[var(--line)] bg-[var(--paper)] px-2 py-0.5 text-[11px] text-[var(--ink-soft)]"
-                          >
-                            {skill}
-                          </span>
-                        ))}
-                        {application.candidate.skills.length > 5 && (
-                          <span className="self-center text-[10px] text-[var(--ink-faint)]">
-                            +{application.candidate.skills.length - 5} more
-                          </span>
-                        )}
-                      </div>
-                    )}
+                    <p className="pt-1 text-xs text-[var(--ink-soft)]">
+                      {mustHaveMatched} of {mustHaveTotal} must-haves
+                      {missingMustHaves.length > 0 && (
+                        <span className="text-[var(--ink-faint)]">
+                          {" "}— missing: {visibleMissing.join(", ")}
+                          {extraMissing > 0 ? ` +${extraMissing}` : ""}
+                        </span>
+                      )}
+                    </p>
                   </div>
 
                   <div className="flex flex-col items-start gap-2 sm:items-end">

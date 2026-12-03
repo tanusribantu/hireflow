@@ -7,6 +7,7 @@ import { collection, getDocs, query, where } from "firebase/firestore";
 import { Suspense, useEffect, useState } from "react";
 import { auth, db } from "../../lib/firebase";
 import { MIN_INTERVIEW_REJECTION_REASON_LENGTH, isInterviewStageStatus, isScreeningStageStatus } from "../../lib/constants";
+import type { ApplicantView } from "../../lib/types";
 import { InterviewRejectionField } from "../components/InterviewRejectionField";
 import { LoadingCardList } from "../components/LoadingSkeleton";
 import { Badge, Card, Select } from "../components/ui";
@@ -23,9 +24,9 @@ const columns = [
 const matchFilterOptions = ["All", "Low", "Partial", "Strong"] as const;
 type MatchFilter = (typeof matchFilterOptions)[number];
 
-function matchBadgeVariant(matchScore: string | null): "match-strong" | "match-partial" | "match-low" {
-  if (matchScore === "Strong") return "match-strong";
-  if (matchScore === "Partial") return "match-partial";
+function matchBadgeVariant(verdict: string | null | undefined): "match-strong" | "match-partial" | "match-low" {
+  if (verdict === "Strong") return "match-strong";
+  if (verdict === "Partial") return "match-partial";
   return "match-low";
 }
 
@@ -35,87 +36,6 @@ function statusBadgeVariant(status: string): "status-new" | "status-screening" |
   if (status === "Interview Scheduled" || status === "Interview Completed") return "status-interview";
   if (status === "Under Review" || status === "Shortlisted") return "status-screening";
   return "status-new";
-}
-
-function normalizeSkillName(skill: string) {
-  return skill.trim().toLowerCase();
-}
-
-function chooseHigherEvidenceTier(current: string | undefined, incoming: string) {
-  const weights: Record<string, number> = {
-    "self-reported": 1,
-    "project-backed": 2,
-    "quiz-verified": 3,
-  };
-  const currentWeight = current ? weights[current] ?? 0 : 0;
-  const incomingWeight = weights[incoming] ?? 0;
-  return incomingWeight > currentWeight ? incoming : current ?? incoming;
-}
-
-function buildCandidateSkillEvidence(candidate: any) {
-  const evidenceMap: Record<string, string> = {};
-  for (const skill of Array.isArray(candidate?.skills) ? candidate.skills : []) {
-    if (typeof skill !== "string") continue;
-    const normalized = normalizeSkillName(skill);
-    evidenceMap[normalized] = chooseHigherEvidenceTier(evidenceMap[normalized], "self-reported");
-  }
-  for (const project of Array.isArray(candidate?.projects) ? candidate.projects : []) {
-    if (!project || !Array.isArray(project.demonstratesSkills)) continue;
-    for (const skill of project.demonstratesSkills) {
-      if (typeof skill !== "string") continue;
-      const normalized = normalizeSkillName(skill);
-      evidenceMap[normalized] = chooseHigherEvidenceTier(evidenceMap[normalized], "project-backed");
-    }
-  }
-  for (const entry of Array.isArray(candidate?.verifiedSkills) ? candidate.verifiedSkills : []) {
-    const skillName = typeof entry === "string" ? entry : entry?.skill;
-    if (typeof skillName !== "string") continue;
-    const normalized = normalizeSkillName(skillName);
-    evidenceMap[normalized] = chooseHigherEvidenceTier(evidenceMap[normalized], "quiz-verified");
-  }
-  return evidenceMap;
-}
-
-function calculateWeightedMatch(candidate: any, job: any) {
-  const evidenceMap = buildCandidateSkillEvidence(candidate);
-  const requiredSkills = Array.isArray(job?.requiredSkills) ? job.requiredSkills : [];
-
-  if (!requiredSkills.length) {
-    return { matchScore: null, matchedSkills: [], missingSkills: [] };
-  }
-
-  let weightedTotal = 0;
-  let maxPossible = 0;
-  const matchedSkills: Array<{ skill: string; evidenceTier: string }> = [];
-  const missingSkills: Array<{ skill: string; importance: string }> = [];
-
-  for (const requiredSkill of requiredSkills) {
-    const skillName = typeof requiredSkill === "string" ? requiredSkill : requiredSkill?.skill;
-    if (typeof skillName !== "string") continue;
-    const normalized = normalizeSkillName(skillName);
-    const importance = typeof requiredSkill === "string" ? "nice-to-have" : requiredSkill?.importance === "must-have" ? "must-have" : "nice-to-have";
-    const importanceWeight = importance === "must-have" ? 3 : 1;
-    maxPossible += 3 * importanceWeight;
-
-    const evidenceTier = evidenceMap[normalized];
-    if (!evidenceTier) {
-      missingSkills.push({ skill: skillName.trim(), importance });
-      continue;
-    }
-
-    const evidenceWeight = evidenceTier === "quiz-verified" ? 3 : evidenceTier === "project-backed" ? 2 : 1;
-    weightedTotal += evidenceWeight * importanceWeight;
-    matchedSkills.push({ skill: skillName.trim(), evidenceTier });
-  }
-
-  if (maxPossible === 0) {
-    return { matchScore: null, matchedSkills: [], missingSkills: [] };
-  }
-
-  const percentage = (weightedTotal / maxPossible) * 100;
-  const matchScore = percentage > 70 ? "Strong" : percentage >= 40 ? "Partial" : "Low";
-
-  return { matchScore, matchedSkills, missingSkills };
 }
 
 function ApplicantsPageContent() {
@@ -145,10 +65,7 @@ function ApplicantsPageContent() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to load applicants");
-      const applications = (data.applications || []).map((application: any) => ({
-        ...application,
-        ...(application.candidate ? calculateWeightedMatch(application.candidate, job) : { matchScore: null, matchedSkills: [], missingSkills: [] }),
-      }));
+      const applications = (data.applications || []) as ApplicantView[];
       return { ...job, applications };
     }));
     setItems(results);
@@ -300,7 +217,7 @@ function ApplicantsPageContent() {
 
   const filteredJobs = items.map((job) => ({
     ...job,
-    applications: (job.applications || []).filter((application: any) => matchFilter === "All" || application.matchScore === matchFilter),
+    applications: (job.applications || []).filter((application: any) => matchFilter === "All" || application.match?.verdict === matchFilter),
   }));
 
   const activeJobId = searchParams.get("jobId");
@@ -452,13 +369,12 @@ function ApplicantsPageContent() {
                                     )}
                                   </div>
                                   <div className="flex-shrink-0">
-                                    {application.matchScore ? (
-                                      <Badge variant={matchBadgeVariant(application.matchScore)}>
-                                        {application.matchScore}
-                                      </Badge>
-                                    ) : (
-                                      <Badge variant="match-low">N/A</Badge>
-                                    )}
+                                    <Badge
+                                      variant={matchBadgeVariant(application.match?.verdict)}
+                                      title={application.match?.reason || ""}
+                                    >
+                                      {application.match?.verdict || "Not scored"}
+                                    </Badge>
                                   </div>
                                 </div>
 
@@ -481,22 +397,19 @@ function ApplicantsPageContent() {
                                   </p>
                                 )}
 
-                                {Array.isArray(application.candidate?.skills) && application.candidate.skills.length > 0 && (
-                                  <div className="mt-3 flex flex-wrap gap-1">
-                                    {application.candidate.skills.slice(0, 3).map((skill: string) => (
-                                      <span
-                                        key={skill}
-                                        className="rounded-md border border-[var(--line)] bg-[var(--paper)] px-2 py-0.5 text-[11px] text-[var(--ink-soft)]"
-                                      >
-                                        {skill}
-                                      </span>
-                                    ))}
-                                    {application.candidate.skills.length > 3 && (
-                                      <span className="self-center text-[10px] text-[var(--ink-faint)]">
-                                        +{application.candidate.skills.length - 3}
-                                      </span>
+                                {application.match && (
+                                  <p className="mt-3 text-xs text-[var(--ink-soft)]">
+                                    {application.match.mustHaveMatched} of {application.match.mustHaveTotal} must-haves
+                                    {Array.isArray(application.match.missingMustHaves) && application.match.missingMustHaves.length > 0 && (
+                                      <>
+                                        {" — missing: "}
+                                        {application.match.missingMustHaves.slice(0, 3).join(", ")}
+                                        {application.match.missingMustHaves.length > 3
+                                          ? ` +${application.match.missingMustHaves.length - 3}`
+                                          : ""}
+                                      </>
                                     )}
-                                  </div>
+                                  </p>
                                 )}
 
                                 <div className="mt-3.5 border-t border-[var(--line)] pt-3">
