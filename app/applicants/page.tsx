@@ -128,6 +128,8 @@ function ApplicantsPageContent() {
   const [reasonById, setReasonById] = useState<Record<string, string>>({});
   const [pendingStatusById, setPendingStatusById] = useState<Record<string, string>>({});
   const [actionErrorById, setActionErrorById] = useState<Record<string, string>>({});
+  const [resumeLoadingById, setResumeLoadingById] = useState<Record<string, boolean>>({});
+  const [resumeErrorById, setResumeErrorById] = useState<Record<string, string>>({});
   const [matchFilter, setMatchFilter] = useState<MatchFilter>("All");
 
   async function loadApplicants(user: any) {
@@ -247,6 +249,53 @@ function ApplicantsPageContent() {
 
     clearPendingRejection(application.id);
     updateStatus(application, newStatus);
+  }
+
+  async function handleOpenResume(applicationId: string) {
+    const tab = window.open("", "_blank");
+    setResumeLoadingById((prev) => ({ ...prev, [applicationId]: true }));
+    setResumeErrorById((prev) => {
+      const next = { ...prev };
+      delete next[applicationId];
+      return next;
+    });
+
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) {
+        throw new Error("Missing auth token");
+      }
+
+      const response = await fetch("/api/resume/link", {
+        method: "POST",
+        cache: "no-store",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ applicationId }),
+      });
+
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.url) {
+        throw new Error("Resume not available");
+      }
+
+      if (tab) {
+        tab.location.href = data.url;
+      } else {
+        window.open(data.url, "_blank");
+      }
+    } catch {
+      tab?.close();
+      setResumeErrorById((prev) => ({ ...prev, [applicationId]: "Resume not available" }));
+    } finally {
+      setResumeLoadingById((prev) => {
+        const next = { ...prev };
+        delete next[applicationId];
+        return next;
+      });
+    }
   }
 
   const filteredJobs = items.map((job) => ({
@@ -417,17 +466,20 @@ function ApplicantsPageContent() {
                                   <Badge variant={statusBadgeVariant(application.status || "Applied")}>
                                     {application.status || "Applied"}
                                   </Badge>
-                                  {application.candidate?.resumeUrl && (
-                                    <a
-                                      href={application.candidate.resumeUrl}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="text-xs font-semibold text-[var(--blue)] hover:underline"
-                                    >
-                                      Resume ↗
-                                    </a>
-                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(resumeLoadingById[application.id])}
+                                    onClick={() => handleOpenResume(application.id)}
+                                    className="text-xs font-semibold text-[var(--blue)] hover:underline disabled:opacity-50"
+                                  >
+                                    {resumeLoadingById[application.id] ? "Loading..." : "Resume"}
+                                  </button>
                                 </div>
+                                {resumeErrorById[application.id] && (
+                                  <p className="mt-1 text-xs font-medium text-[#A33A3A]">
+                                    {resumeErrorById[application.id]}
+                                  </p>
+                                )}
 
                                 {Array.isArray(application.candidate?.skills) && application.candidate.skills.length > 0 && (
                                   <div className="mt-3 flex flex-wrap gap-1">

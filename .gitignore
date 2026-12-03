@@ -3,3 +3,4 @@
 *firebase-adminsdk*.json
 node_modules
 .next
+tsconfig.tsbuildinfo

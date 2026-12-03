@@ -102,6 +102,8 @@ export default function JobApplicantsPage() {
   const [applications, setApplications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [resumeLoadingById, setResumeLoadingById] = useState<Record<string, boolean>>({});
+  const [resumeErrorById, setResumeErrorById] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -133,6 +135,53 @@ export default function JobApplicantsPage() {
 
     return () => unsubscribe();
   }, [params.id, router]);
+
+  async function handleOpenResume(applicationId: string) {
+    const tab = window.open("", "_blank");
+    setResumeLoadingById((prev) => ({ ...prev, [applicationId]: true }));
+    setResumeErrorById((prev) => {
+      const next = { ...prev };
+      delete next[applicationId];
+      return next;
+    });
+
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) {
+        throw new Error("Missing auth token");
+      }
+
+      const response = await fetch("/api/resume/link", {
+        method: "POST",
+        cache: "no-store",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ applicationId }),
+      });
+
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.url) {
+        throw new Error("Resume not available");
+      }
+
+      if (tab) {
+        tab.location.href = data.url;
+      } else {
+        window.open(data.url, "_blank");
+      }
+    } catch {
+      tab?.close();
+      setResumeErrorById((prev) => ({ ...prev, [applicationId]: "Resume not available" }));
+    } finally {
+      setResumeLoadingById((prev) => {
+        const next = { ...prev };
+        delete next[applicationId];
+        return next;
+      });
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -267,20 +316,23 @@ export default function JobApplicantsPage() {
                       Applied {new Date(application.appliedAt || Date.now()).toLocaleDateString()}
                     </p>
                     <div className="flex items-center gap-2">
-                      {application.candidate?.resumeUrl && (
-                        <a
-                          href={application.candidate.resumeUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="btn-ghost text-xs"
-                        >
-                          Resume ↗
-                        </a>
-                      )}
+                      <button
+                        type="button"
+                        disabled={Boolean(resumeLoadingById[application.id])}
+                        onClick={() => handleOpenResume(application.id)}
+                        className="btn-ghost text-xs disabled:opacity-50"
+                      >
+                        {resumeLoadingById[application.id] ? "Loading..." : "Resume"}
+                      </button>
                       <Link href={`/applications/${application.id}`} className="btn-primary text-xs">
                         Review application →
                       </Link>
                     </div>
+                    {resumeErrorById[application.id] && (
+                      <p className="text-xs font-medium text-[#A33A3A]">
+                        {resumeErrorById[application.id]}
+                      </p>
+                    )}
                   </div>
                 </div>
               </Card>

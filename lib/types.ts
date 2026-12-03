@@ -13,6 +13,7 @@ export interface UserProfile {
   experience?: Array<{ company: string; role: string; startDate: string; endDate?: string }>;
   education?: Array<{ institution: string; degree: string; year: string }>;
   resumeUrl?: string;
+  resumePath?: string;
   verifiedSkills?: Array<{ skill: string; verifiedAt: string }>;
   companyName?: string;
   companyEmail?: string;

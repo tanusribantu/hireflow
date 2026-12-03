@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import pdfParse from "pdf-parse/lib/pdf-parse.js";
 import { adminAuth, adminDb } from "../../../../lib/firebaseAdmin";
+import {
+  RESUME_BUCKET,
+  getSupabaseAdmin,
+  isOwnResumePath,
+  isPdfBuffer,
+} from "../../../../lib/supabaseAdmin";
+
+export const runtime = "nodejs";
 
 const KNOWN_SKILLS = [
   "JavaScript", "TypeScript", "React", "Next.js", "Node.js", "Express", "Python", "Java", "C++", "C#", ".NET",
@@ -21,28 +29,73 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Firebase Admin is not configured" }, { status: 503 });
     }
 
-    const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+    const authHeader = request.headers.get("authorization");
+    const token = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
     if (!token) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
 
-    const decoded = await adminAuth.verifyIdToken(token);
-    const body = await request.json() as { resumeUrl?: string };
-    if (!body.resumeUrl) return NextResponse.json({ error: "resumeUrl is required" }, { status: 400 });
-
-    const profileSnapshot = await adminDb.collection("users").doc(decoded.uid).get();
-    const profile = profileSnapshot.data();
-    if (!profile || profile.role !== "candidate" || profile.resumeUrl !== body.resumeUrl) {
-      return NextResponse.json({ error: "Resume does not belong to this candidate" }, { status: 403 });
+    let uid: string;
+    try {
+      const decoded = await adminAuth.verifyIdToken(token);
+      uid = decoded.uid;
+    } catch {
+      return NextResponse.json({ error: "Invalid or expired authentication token" }, { status: 401 });
     }
 
-    const response = await fetch(body.resumeUrl);
-    if (!response.ok) return NextResponse.json({ error: "Unable to download the stored resume" }, { status: 502 });
-    const contentType = response.headers.get("content-type") || "";
-    if (!contentType.includes("pdf") && !body.resumeUrl.toLowerCase().includes(".pdf")) {
+    const profileSnapshot = await adminDb.collection("users").doc(uid).get();
+    const profile = profileSnapshot.data();
+    if (profile?.role && profile.role !== "candidate") {
+      return NextResponse.json({ error: "Only candidates can analyze resumes" }, { status: 403 });
+    }
+
+    const resumePath = typeof profile?.resumePath === "string" ? profile.resumePath.trim() : "";
+    if (!isOwnResumePath(resumePath, uid)) {
+      return NextResponse.json({ error: "No resume uploaded" }, { status: 400 });
+    }
+
+    const supabase = getSupabaseAdmin();
+    if (!supabase) {
+      return NextResponse.json({ error: "Supabase Storage is not configured" }, { status: 503 });
+    }
+
+    const { data: blob, error: downloadError } = await supabase.storage
+      .from(RESUME_BUCKET)
+      .download(resumePath);
+
+    if (downloadError || !blob) {
+      console.error("Supabase resume download failed:", downloadError);
+      const rawStatus =
+        (downloadError as { statusCode?: unknown; status?: unknown } | null)?.statusCode ??
+        (downloadError as { status?: unknown } | null)?.status;
+      const status =
+        Number(rawStatus) === 404 || /not found/i.test(downloadError?.message || "") ? 404 : 500;
+      return NextResponse.json(
+        { error: downloadError?.message || "Unable to download the stored resume from Supabase" },
+        { status }
+      );
+    }
+
+    if (blob.type && blob.type !== "application/octet-stream" && !blob.type.toLowerCase().includes("pdf")) {
       return NextResponse.json({ error: "Resume analysis currently supports PDF files only" }, { status: 415 });
     }
 
-    const parsed = await pdfParse(Buffer.from(await response.arrayBuffer()));
-    const text = parsed.text.replace(/\s+/g, " ").trim();
+    const pdfBuffer = Buffer.from(await blob.arrayBuffer());
+    if (!isPdfBuffer(pdfBuffer)) {
+      return NextResponse.json({ error: "Stored resume is not a valid PDF file" }, { status: 415 });
+    }
+
+    let parsedText: string;
+    try {
+      const parsed = await pdfParse(pdfBuffer);
+      parsedText = typeof parsed?.text === "string" ? parsed.text : "";
+    } catch (parseError) {
+      console.error("Resume PDF parse failed:", parseError);
+      return NextResponse.json(
+        { error: "Unable to read text from this PDF file. Please upload a valid, unencrypted PDF." },
+        { status: 422 }
+      );
+    }
+
+    const text = parsedText.replace(/\s+/g, " ").trim();
     const skills = KNOWN_SKILLS.filter((skill) => containsSkill(text, skill));
 
     return NextResponse.json({ skills });

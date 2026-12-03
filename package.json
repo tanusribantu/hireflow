@@ -9,6 +9,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "@types/pdf-parse": "^1.1.4",
     "firebase": "^10.11.0",
     "firebase-admin": "^11.10.0",
